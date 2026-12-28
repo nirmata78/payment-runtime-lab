@@ -1,6 +1,6 @@
 Closes #
 
-<!-- The handoff from AGENTS.md. Keep the headings. -->
+<!-- The handoff from AGENTS.md. Keep the headings. New here? CONTRIBUTING.md explains each line. -->
 
 ```text
 Task:
