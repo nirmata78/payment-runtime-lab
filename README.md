@@ -73,6 +73,7 @@ payment-runtime-lab/
 │   ├── architecture.md      how: checkout path, data model, limits, benchmarks, v1 → v2
 │   ├── roadmap.md           milestones, tasks and their order
 │   └── adrs/                decisions, with the options we rejected
+├── DOCUMENTATION.md         index of every page, and who owns it: people or the code
 ├── AGENTS.md                rules and commands for contributors, human or AI
 ├── CLAUDE.md                imports AGENTS.md
 ├── api/v1/                  the one OpenAPI contract
@@ -82,10 +83,11 @@ payment-runtime-lab/
 ├── stubs/psp-stub/          the PSP that fails on request
 ├── tests/e2e/               one black-box suite for both services
 ├── benchmarks/k6/           one set of load profiles for both services
-└── deploy/                  Docker Compose, container limits, database set-up
+├── deploy/                  Docker Compose, container limits, database set-up
+└── scripts/                 the documentation checks behind `make verify-docs`
 ```
 
-The folders from `api/` down are empty for now.
+The folders from `api/` to `deploy/` are empty for now.
 
 ## Quickstart
 

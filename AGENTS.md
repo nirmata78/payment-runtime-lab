@@ -9,6 +9,8 @@ contract, database rules, failures and load.
 
 ## Read what your task needs
 
+`DOCUMENTATION.md` lists every page and its owner. This table maps a change to the section to read.
+
 | You are about to… | Read |
 |---|---|
 | Change behaviour, a status code or a target | `docs/prd.md` |
@@ -53,7 +55,7 @@ Only `verify-docs` exists today. Until another target lands, say "not available 
 
 | Command | What it proves | Arrives in |
 |---|---|---|
-| `make verify-docs` | The docs site builds, with no broken page link or anchor | Now |
+| `make verify-docs` | The docs site builds with no broken page link or anchor, and `DOCUMENTATION.md` lists every page | Now |
 | `make verify-contract`, `make verify-stub` | The OpenAPI file is valid; the PSP stub behaves as documented | M1 |
 | `make verify-java` | Java service: format, lint, unit and database tests, plus the ban in rule 9 | M1 |
 | `make verify-go` | Go service: format, lint, unit and database tests | M2 |
@@ -74,6 +76,25 @@ Tests need Docker. If it isn't running, they were **not run**. Never report them
 - If a task is unclear, contradicts a document or needs something out of scope, stop and ask.
 - A decision that changes the architecture needs a new ADR with the next free number.
 - Commit, push or open a pull request only when asked.
+
+## Documentation protocol
+
+The skills come from the `pragmatic-codewiki` plugin, enabled in `.claude/settings.json`. If Claude Code doesn't offer
+them, run `claude plugin install pragmatic-codewiki@dev-standards --scope project`. Without the plugin, do the same steps
+by hand.
+
+- **While you code, don't update `derived` pages.** The code still moves. Read whatever you need.
+- **`intent` pages come first, not last.** The contract (rule 10), a new ADR or an approved change to the PRD or
+  architecture lands before the code that follows it. `api/v1/openapi.yaml` is `intent` too: it is written by hand.
+- **Before a pull request is opened or marked ready, run `/pragmatic-codewiki:doc-sync`** on the finished branch. Put its
+  result in the `Docs:` line of the handoff. "No impact" is a normal answer. CI rejects an empty line, except on drafts.
+- **Never edit an `intent` page to match the code.** Report the mismatch and let the author decide. One exception: update
+  statements about what exists today, such as "no service code yet" or a command's "Arrives in", when your task makes
+  them wrong.
+- **List a new page in `DOCUMENTATION.md`** with its tier, in the same pull request. Pages under `docs/` also go in the
+  `nav` of `mkdocs.yml`.
+- **At the end of each milestone, run `/pragmatic-codewiki:doc-audit`.** It finds drift that no single branch caused, and
+  changes nothing.
 
 ## Guided tasks
 
@@ -107,6 +128,7 @@ Invariants:    which of S1–S3, L1–L2 this touches, and the test that covers 
 Verified:      command → result, copied from the output
 Not verified:  what you didn't run, and why
 Parity:        Go and Java equal / Java behind on …
+Docs:          doc-sync → pages updated and conflicts found / no impact, and why
 Deviations:    anything that differs from the docs, and why
 Next:          the next task, or the decision you need
 ```
