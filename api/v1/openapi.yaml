@@ -672,12 +672,14 @@ components:
         enum: [1]
       example: 1
     RetryAfterUnavailable:
-      description: Seconds to wait. `10` for `PSP_UNAVAILABLE`, which is how long a circuit breaker stays open, and `1` for `SERVICE_UNAVAILABLE`.
+      description: |
+        Seconds to wait. Read the value; don't hard-code it, because we tune it. The defaults are `10` for
+        `PSP_UNAVAILABLE` and `1` for `SERVICE_UNAVAILABLE`.
       required: true
       schema:
         type: integer
         format: int32
-        enum: [1, 10]
+        minimum: 1
       example: 10
 
   responses:

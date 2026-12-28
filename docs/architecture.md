@@ -359,6 +359,17 @@ per second, which is what one SD-44 pod sends to one bank:
 The two stubs exist for that last rule. With a single PSP there would be nowhere to fail over to, and the test would
 prove nothing.
 
+**`Retry-After` on a `503`** is configurable. Both services use the same settings and defaults, and refuse to start with a
+value below 1:
+
+| Setting | Default | Sent with |
+|---|---|---|
+| `RETRY_AFTER_PSP_UNAVAILABLE_SECONDS` | 10, the breaker's open time | `PSP_UNAVAILABLE` |
+| `RETRY_AFTER_SERVICE_UNAVAILABLE_SECONDS` | 1 | `SERVICE_UNAVAILABLE` |
+
+The defaults are starting points, not measurements. Load tests, in staging or production too if we get there, can show
+better ones. The `409` for a key in use always says `1`.
+
 ## 9. PSP stub
 
 The reasons are in [ADR-0002](adrs/ADR-0002-deterministic-psp-stub-and-stripe-adapter.md). The payment token selects
