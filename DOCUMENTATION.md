@@ -1,0 +1,36 @@
+# payment-runtime-lab documentation index
+
+Start here, then open only the pages your task needs. [AGENTS.md](AGENTS.md#read-what-your-task-needs) maps each kind of
+change to its section. Every Markdown page in the repo is listed below; `make verify-docs` fails if one is missing.
+
+| Tier | Meaning | `doc-sync` |
+|---|---|---|
+| `intent` | Says what should be true, and outranks the code | Reports a mismatch, never rewrites the page |
+| `derived` | Describes the code | Rewrites it to match the code |
+| `generated` | Written by a tool | Never edits it; run the tool |
+
+If a page's tier is unclear, it is `intent`.
+
+## Product and plan
+
+- [README](README.md) `intent` — What the lab is, repository layout, quickstart.
+- [Product requirements](docs/prd.md) `intent` — Promises, API behaviour, acceptance criteria and targets.
+- [Roadmap](docs/roadmap.md) `intent` — Milestones, tasks and their order.
+- [Docs site home](docs/index.md) `intent` — Landing page of the published site.
+
+## Architecture and decisions
+
+- [Architecture](docs/architecture.md) `intent` — Checkout path, states, data model, limits, PSP stub, tests, v1 to v2.
+- [Decision index](docs/adrs/index.md) `intent` — Every ADR and its status.
+- [ADR-0001](docs/adrs/ADR-0001-dual-runtime-go-vs-revolut-style-java.md) `intent` — Build the service twice, in Go and Java 25.
+- [ADR-0002](docs/adrs/ADR-0002-deterministic-psp-stub-and-stripe-adapter.md) `intent` — A PSP stub for all tests, then Stripe and Adyen.
+- [ADR-0003](docs/adrs/ADR-0003-skip-locked-outbox-and-v2-cdc-trigger.md) `intent` — Poll the outbox in v1; Kafka only on measured triggers.
+
+## Working in the repo
+
+- [AGENTS.md](AGENTS.md) `intent` — Hard rules, commands, documentation protocol and handoff format.
+
+## Services and tools
+
+Nothing yet. Each service, the PSP stub, the end-to-end suite and the load profiles get a `derived` README beside their
+code, listed here by the pull request that adds it.

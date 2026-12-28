@@ -3,9 +3,14 @@
 *.iml
 .vscode/
 
+# personal Claude Code settings
+.claude/settings.local.json
+.claude/worktrees/
+
 # docs site
 site/
 .venv-docs/
+__pycache__/
 
 # builds
 bin/
