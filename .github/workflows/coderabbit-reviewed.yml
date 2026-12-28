@@ -1,0 +1,40 @@
+name: coderabbit-reviewed
+# CodeRabbit ends a skipped or rate-limited review as neutral, which GitHub accepts as a pass.
+# This posts a stricter status on the same commit: green only if CodeRabbit reviewed it.
+# check_run always runs the workflow from main, so a pull request can't change its own gate.
+on:
+  check_run:
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    # 347564 is the coderabbitai app.
+    if: github.event.check_run.name == 'CodeRabbit' && github.event.check_run.app.id == 347564
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      statuses: write
+    steps:
+      - name: Post coderabbit-reviewed on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.check_run.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Any completed review of this commit counts, even if a later re-run was rate limited.
+          reviewed=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=CodeRabbit&app_id=347564&filter=all&per_page=100" \
+            --jq '[.check_runs[] | select(.conclusion == "success" and ((.output.summary // "") | contains("Review completed")))] | length')
+          if [ "$reviewed" -gt 0 ]; then
+            state=success
+            description="CodeRabbit reviewed this commit"
+          else
+            state=failure
+            description="Not reviewed. Comment '@coderabbitai review' once the limit resets"
+          fi
+          echo "$SHA: $state"
+          gh api --silent "repos/$REPO/statuses/$SHA" \
+            -f state="$state" -f context=coderabbit-reviewed -f description="$description" -f target_url="$RUN_URL"
