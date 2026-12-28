@@ -7,8 +7,9 @@ shows the order. A task is ready when everything it depends on is closed.
 skeleton, webhooks and the end-to-end suite, so the author's code is judged by tests someone else wrote. In M2 the author
 writes all the service's Go as guided tasks: AI prepares failing tests, the shape of the code and hints, and the author
 makes the tests pass. The rules are in
-[AGENTS.md](https://github.com/nirmata78/payment-runtime-lab/blob/main/AGENTS.md#guided-tasks). The author reviews and
-merges everything.
+[AGENTS.md](https://github.com/nirmata78/payment-runtime-lab/blob/main/AGENTS.md#guided-tasks). The author reviews
+everything and merges it, except that CodeRabbit may squash-merge the author's own low-risk PRs that pass its automation.
+Agents never merge.
 
 **How far ahead we plan.** M1 is specified in full. M2 and M3 are shorter and get updated before they start. M4 and M5
 each begin with one planning task after the M3 report; M6 adds real Stripe and Adyen test-mode adapters after M3; and

@@ -6,8 +6,8 @@ things go wrong? And what does the choice of runtime really cost?
 
 📖 **Docs site:** <https://nirmata78.github.io/payment-runtime-lab/>
 
-> **Status: M1 approved, no service code merged yet.** Every performance figure in this repo is a target or an
-> estimate until the M3 report.
+> **Status: M1 in progress. The API contract is written; no service code is merged yet.** Every
+> performance figure in this repo is a target or an estimate until the M3 report.
 
 ## What it does
 
@@ -76,7 +76,7 @@ payment-runtime-lab/
 ├── DOCUMENTATION.md         index of every page, and who owns it: people or the code
 ├── AGENTS.md                rules and commands for contributors, human or AI
 ├── CLAUDE.md                imports AGENTS.md
-├── api/v1/                  the one OpenAPI contract
+├── api/v1/openapi.yaml      the one API contract
 ├── services/
 │   ├── payment-go/          net/http, pgx, sqlc, goose
 │   └── payment-java/        Javalin 7, jOOQ, HikariCP, Flyway
@@ -87,14 +87,15 @@ payment-runtime-lab/
 └── scripts/                 the documentation checks behind `make verify-docs`
 ```
 
-The folders from `api/` to `deploy/` are empty for now.
+The folders from `services/` to `deploy/` are empty for now.
 
 ## Quickstart
 
-**Today** only the docs build: `make docs-serve` shows them at <http://127.0.0.1:8000>. Read [`docs/prd.md`](docs/prd.md), then [`docs/architecture.md`](docs/architecture.md).
+**Today** there are docs and an API contract: `make docs-serve` shows the docs at <http://127.0.0.1:8000>, and
+`make verify-contract` lints the contract (it needs Go). Read [`docs/prd.md`](docs/prd.md), then [`docs/architecture.md`](docs/architecture.md).
 
 **From M1**, these commands are the plan. You will need Docker, `make`, JDK 25, and Go 1.27
-for the PSP stub and the end-to-end suite. M2 adds `sqlc` and `goose`, and M3 adds k6.
+for the contract linter, the PSP stub and the end-to-end suite. M2 adds `sqlc` and `goose`, and M3 adds k6.
 
 ```bash
 docker compose -f deploy/compose.yaml up -d    # PostgreSQL, both PSP stubs, the services
@@ -110,6 +111,7 @@ The Go service listens on 8081 and the Java service on 8082.
 
 | Command | What it does | Arrives in |
 |---|---|---|
+| `make verify-contract` | Lint the API contract | Now |
 | `make verify-java` | Check the Java service | M1 |
 | `make verify-go` | Check the Go service | M2 |
 | `make test-e2e TARGET=java` | Run the shared suite against one service | M1 |
