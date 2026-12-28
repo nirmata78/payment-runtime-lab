@@ -84,8 +84,9 @@ outside CDE scope:
 - **Reject PAN leaks at the door.** Validation rejects any `payment_token` or `Idempotency-Key` containing 13–19
   consecutive digits (ignoring spaces and hyphens) with `400` and code `PAN_NOT_ALLOWED` before hashing, logging or
   touching PostgreSQL, so a misconfigured merchant client cannot contaminate our logs or database with CHD. A value in
-  canonical UUID form (8-4-4-4-12) is exempt: about 2 % of random UUIDs would match by accident, and no card number has
-  that shape.
+  canonical UUID form (8-4-4-4-12) is exempt, because about 2 % of random UUIDs would match by chance. This check
+  catches accidental leaks, and a leaked card number doesn't arrive in UUID form. It doesn't stop a caller who packs one
+  inside a UUID on purpose, for example `41111111-1111-1111-8abc-def012345678`. We accept that risk.
 - **Zero persistence and zero logging of `payment_token`.** `idempotency_key` stores only `request_hash` and the
   *response* body; `payment`, `payment_attempt` and `outbox_event` store only `attempt_ref` and processor references.
   `payment_token` lives in memory for the single outbound `charge` call (`inquire`, `refund` and `reconcile` never use

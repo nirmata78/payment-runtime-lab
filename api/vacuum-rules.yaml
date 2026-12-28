@@ -9,6 +9,26 @@ rules:
   # Shared examples have a summary instead.
   component-description: off
 
+  # fr1-rows and fr2-rows check nothing when their operation is gone, so this rule requires the operations.
+  fr-operations:
+    description: The FR1 and FR2 operations must exist, with their responses
+    severity: error
+    given: $
+    then:
+      field: paths
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: [/v1/payments, '/v1/payments/{payment_id}/refunds']
+          properties:
+            /v1/payments: &post
+              type: object
+              required: [post]
+              properties:
+                post: {type: object, required: [responses]}
+            '/v1/payments/{payment_id}/refunds': *post
+
   # Each row of the PRD's FR1 and FR2 tables is one named example. Deleting a row's example fails the lint.
   fr1-rows:
     description: Every FR1 row needs its response, headers and example
@@ -277,9 +297,14 @@ rules:
     severity: error
     given: $..type
     then:
-      function: pattern
+      function: schema
       functionOptions:
-        notMatch: ^number$
+        schema:
+          not:
+            anyOf:
+              - const: number
+              - type: array
+                contains: {const: number}
 
   # Unknown fields in a request are refused.
   strict-requests:

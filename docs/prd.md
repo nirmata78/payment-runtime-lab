@@ -171,6 +171,8 @@ These are targets. Nothing here is measured until the M3 report.
 - **Cardholder data (PCI DSS CDE scope).** The payment services never accept, store or log raw card numbers (PAN),
   expiry dates or sensitive authentication data (CVV/CVC, PIN, track or 3DS secrets). Card capture and tokenization live
   upstream in PSP client SDKs or an isolated token vault (explored separately as an optional learning milestone, M7).
+  The check at the door catches accidental leaks. It accepts every canonical UUID, so it would miss a card number
+  deliberately packed inside one.
 - **Currency conversion.** Every payment stays in one currency.
 - **Spring Framework, Hibernate or JPA.** The Java build exists to show what Java costs without them.
 - **Parts of SD-44 left out of v1:** separate authorise, capture and void; chargebacks; the finance endpoint

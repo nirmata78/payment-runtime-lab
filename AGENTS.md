@@ -48,6 +48,8 @@ conflict. Don't pick a side silently.
 13. **Never weaken a test to make it pass.** A failing invariant test is a finding.
 14. **Stay out of PCI card-data scope.** Never accept, store or log a PAN, expiry or CVV/SAD, and never persist or log
     `payment_token`: hold it in memory for the single `charge` call only, and reject PAN-shaped digit strings with `400`.
+    A canonical UUID is the one exception. Digits in it that look like a PAN are chance, and nobody sends a card number
+    packed inside a UUID.
 
 ## Verification commands
 
@@ -71,7 +73,8 @@ Tests need Docker. If it isn't running, they were **not run**. Never report them
   acceptance criteria.
 - `owner:me` issues belong to the author; AI helps only when asked, or as described in Guided tasks. An AI worker takes only an `owner:ai` issue whose blockers are all closed, and
   works in its own git worktree.
-- Only the author merges.
+- Only the author merges, except that CodeRabbit may squash-merge the author's own low-risk PRs that pass its automation.
+  Agents never merge.
 - Do one approved task at a time, then stop. Don't start the next because it looks related.
 - Name tests after what they prove, for example `FR1-AC4` or `S2-ledger-always-balances`.
 - If a task is unclear, contradicts a document or needs something out of scope, stop and ask.
