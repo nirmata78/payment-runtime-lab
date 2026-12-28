@@ -6,7 +6,7 @@ things go wrong? And what does the choice of runtime really cost?
 
 📖 **Docs site:** <https://nirmata78.github.io/payment-runtime-lab/>
 
-> **Status: documentation only.** There is no service code yet. Every performance figure in this repo is a target or an
+> **Status: M1 approved, no service code merged yet.** Every performance figure in this repo is a target or an
 > estimate until the M3 report.
 
 ## What it does
@@ -71,6 +71,7 @@ payment-runtime-lab/
 ├── docs/                    published at nirmata78.github.io/payment-runtime-lab
 │   ├── prd.md               what we build and why: promises, API behaviour, targets
 │   ├── architecture.md      how: checkout path, data model, limits, benchmarks, v1 → v2
+│   ├── roadmap.md           milestones, tasks and their order
 │   └── adrs/                decisions, with the options we rejected
 ├── AGENTS.md                rules and commands for contributors, human or AI
 ├── CLAUDE.md                imports AGENTS.md
@@ -90,41 +91,47 @@ The folders from `api/` down are empty for now.
 
 **Today** only the docs build: `make docs-serve` shows them at <http://127.0.0.1:8000>. Read [`docs/prd.md`](docs/prd.md), then [`docs/architecture.md`](docs/architecture.md).
 
-**From M1**, these commands are the plan. You will need Docker, `make`, Go 1.27, `sqlc` and `goose`. M2 adds JDK 25, and
-M3 adds k6.
+**From M1**, these commands are the plan. You will need Docker, `make`, JDK 25, and Go 1.27
+for the PSP stub and the end-to-end suite. M2 adds `sqlc` and `goose`, and M3 adds k6.
 
 ```bash
 docker compose -f deploy/compose.yaml up -d    # PostgreSQL, both PSP stubs, the services
 
-curl -i http://localhost:8081/v1/payments \
+curl -i http://localhost:8082/v1/payments \
   -H 'Idempotency-Key: demo-1' -H 'Content-Type: application/json' \
   -d '{"merchant_id": 42, "amount_minor": 5000, "currency": "USD", "payment_token": "tok_silent_capture"}'
 # 202 UNKNOWN: the stub charged the card and never answered. Ask again in a minute:
-curl http://localhost:8081/v1/payments/<payment_id>    # CAPTURED, charged once
+curl http://localhost:8082/v1/payments/<payment_id>    # CAPTURED, charged once
 ```
 
 The Go service listens on 8081 and the Java service on 8082.
 
 | Command | What it does | Arrives in |
 |---|---|---|
-| `make verify-go` | Check the Go service | M1 |
-| `make verify-java` | Check the Java service | M2 |
-| `make test-e2e TARGET=go` | Run the shared suite against one service | M1 |
+| `make verify-java` | Check the Java service | M1 |
+| `make verify-go` | Check the Go service | M2 |
+| `make test-e2e TARGET=java` | Run the shared suite against one service | M1 |
 | `make bench-compare` | Run every load profile on both and write the report | M3 |
 
 ## Milestones
 
 | | Delivers |
 |---|---|
-| **M1** | OpenAPI contract, PSP stub, Go service |
-| **M2** | Java 25 service, passing the same suite |
+| **M1** | OpenAPI contract, PSP stub, Java 25 service |
+| **M2** | Go service, passing the same suite |
 | **M3** | Complete failure matrix, load tests, Go and Java comparison report |
+| **M4** | One service on GCP with Terraform, private and on demand |
+| **M5** | Debezium and Kafka instead of the polled outbox, as a learning step |
+| **M6** | Stripe and Adyen test-mode adapters behind `ProcessorPort` |
+| **M7** | *(Optional)* Isolated PCI token vault and detokenizing proxy, as a learning step |
+
+Tasks and their order are in the [roadmap](docs/roadmap.md).
 
 ## Decisions
 
 - [ADR-0001](docs/adrs/ADR-0001-dual-runtime-go-vs-revolut-style-java.md): why build it twice, and which measurements decide
-- [ADR-0002](docs/adrs/ADR-0002-deterministic-psp-stub-and-stripe-adapter.md): why a stub comes first, and Stripe test mode
-  is only a smoke check
+- [ADR-0002](docs/adrs/ADR-0002-deterministic-psp-stub-and-stripe-adapter.md): why a stub comes first, followed by
+  Stripe and Adyen test-mode adapters in M6
 - [ADR-0003](docs/adrs/ADR-0003-skip-locked-outbox-and-v2-cdc-trigger.md): why v1 polls its outbox, and what would justify
   Kafka
 

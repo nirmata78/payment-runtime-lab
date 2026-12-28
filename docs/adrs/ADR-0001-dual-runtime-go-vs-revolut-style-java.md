@@ -1,6 +1,6 @@
 # ADR-0001: Build the service twice, in Go and in Spring-free Java 25
 
-**Status:** Proposed; accepted when M1 is approved · **Date:** 2026-12-25
+**Status:** Accepted 2026-12-28 · **Date:** 2026-12-25
 
 ## Context
 
@@ -19,7 +19,8 @@ nothing here describes their internal systems.
 
 ## Decision
 
-Build the same service twice, against one contract and the same database rules.
+Build the same service twice, against one contract and the same database rules. Java comes first, in M1, because it is
+the author's stronger language: M1 can then be about payment correctness, and M2 about Go.
 
 | Part | `payment-go` | `payment-java` |
 |---|---|---|
@@ -98,7 +99,7 @@ one after M3 starts needs a new ADR.
 - **Good:** two independent builds of one contract expose vague requirements early.
 - **Cost:** every feature is built and maintained twice.
 - **Risk:** the second build may copy the shape of the first. Parity is required for behaviour and schema only, and
-  reviewers should reject Java that reads like translated Go.
+  reviewers should reject Go that reads like translated Java.
 - **Risk:** the result holds for this workload and container size, not for "Go versus Java" in general. The report must
   say so.
 

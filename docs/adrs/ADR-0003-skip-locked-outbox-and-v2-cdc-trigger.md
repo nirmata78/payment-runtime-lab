@@ -1,6 +1,6 @@
 # ADR-0003: Poll the outbox in v1; add Debezium, Kafka and a balance projector only on measured triggers
 
-**Status:** Proposed; accepted when M1 is approved · **Date:** 2026-12-25
+**Status:** Accepted 2026-12-28 · **Date:** 2026-12-25, amended 2026-12-28
 
 ## Context
 
@@ -67,6 +67,13 @@ A v2 step is built in both services or in neither.
 - **Cost:** reading the balance of a very busy account gets slower as entries grow. That is the projector's trigger.
 
 **Look again when** any trigger in the table is met.
+
+## Amendment, 2026-12-28
+
+Milestone M5 builds the first v2 step, Debezium to Kafka or Redpanda, **to learn how it works, not because a trigger was
+met.** It starts only after the M3 report, so it can't affect the comparison. The poller stays the default and the
+fallback, the step is built in both services, and the results are reported separately. The other v2 steps still wait for
+their triggers.
 
 ## Sources
 

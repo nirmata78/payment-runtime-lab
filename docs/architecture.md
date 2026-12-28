@@ -2,7 +2,7 @@
 title: payment-runtime-lab architecture
 active_implementation_stage: v1
 documented_stages: [v1, v2]
-updated: 2026-12-25
+updated: 2026-12-28
 ---
 
 # payment-runtime-lab · Architecture
@@ -21,7 +21,7 @@ it says otherwise. Reasons and rejected options are in [`adrs/`](adrs/index.md).
 ## 1. Shape and stage
 
 **Active stage: `v1`.** Build only what is marked v1. `v2` is a documented path. Nothing in it starts until a trigger
-in [§11](#11-evolution-v1-to-v2) is met.
+in [§11](#11-evolution-v1-to-v2) is met, except M5's Kafka learning step.
 
 > **Two different "v1"s.** Lab stages `v1` and `v2` are not SD-44's design versions V1–V3. Lab v1 is the small-scale
 > path from SD-44's chapter 5 (one PostgreSQL primary, polled outbox), plus what its challenges 1 to 3 add: attempts and
@@ -43,12 +43,12 @@ the [README](https://github.com/nirmata78/payment-runtime-lab#architecture).
 | Path | What it holds | From |
 |---|---|---|
 | `api/v1/openapi.yaml` | The one API contract, OpenAPI 3.1. Changed first, before either service. | M1 |
-| `services/payment-go/` | Go: `net/http`, `pgx/v5`, `sqlc`, `goose`, `context.WithTimeout`, hand-written wiring, Prometheus client | M1 |
-| `services/payment-java/` | Java 25: Javalin 7 on Jetty 12 with virtual threads, jOOQ, HikariCP, Flyway, Jackson, hand-written constructor wiring, generational ZGC, Micrometer | M2 |
+| `services/payment-go/` | Go: `net/http`, `pgx/v5`, `sqlc`, `goose`, `context.WithTimeout`, hand-written wiring, Prometheus client | M2 |
+| `services/payment-java/` | Java 25: Javalin 7 on Jetty 12 with virtual threads, jOOQ, HikariCP, Flyway, Jackson, hand-written constructor wiring, generational ZGC, Micrometer | M1 |
 | `stubs/psp-stub/` | The fault-injecting PSP, in Go | M1 |
 | `tests/e2e/` | One black-box suite, run unchanged against either service | M1, complete in M3 |
 | `benchmarks/k6/` | One set of load profiles, run unchanged against either service | M3 |
-| `deploy/` | Docker Compose file, container limits, database set-up | M1 |
+| `deploy/` | Docker Compose file, container limits, database set-up; Terraform for GCP | M1, Terraform in M4 |
 
 The services share the contract, the database rules, the limits and the metric names. They share **no code**, and each
 owns its migrations.
@@ -70,6 +70,27 @@ the other. Each service should look normal to an experienced engineer in its lan
   fields.
 - **Client disconnects.** Go cancels the request's context when the client hangs up. Java doesn't. See §3.
 - **Timestamps.** Both languages print a varying number of decimals. The contract fixes RFC 3339, UTC, exactly six.
+
+**PCI DSS boundary and token handling.** Under PCI DSS v4.0.1, any service that receives, processes, stores or logs
+Cardholder Data (**CHD**: Primary Account Number / PAN, cardholder name, expiry date) or Sensitive Authentication Data
+(**SAD**: CVV/CVC, PIN, full track or 3DS secrets — which may never be stored post-authorisation even inside a certified
+vault) enters **Cardholder Data Environment (CDE / SAQ D)** scope. Both `payment-java` and `payment-go` stay completely
+outside CDE scope:
+
+- **Upstream tokenization.** In production, raw card details go straight from the buyer's browser or app to a PSP client
+  SDK (*Stripe Elements / PaymentMethods*, *Adyen Web Drop-in / Components*) or to an isolated PCI token vault and
+  egress proxy (*Basis Theory, VGS, Skyflow*, or an in-house CDE vault). Our API receives only an opaque surrogate
+  `payment_token`.
+- **Reject PAN leaks at the door.** Validation rejects any `payment_token` or `Idempotency-Key` containing 13–19
+  consecutive digits (ignoring spaces and hyphens) with `400` and code `PAN_NOT_ALLOWED` before hashing, logging or
+  touching PostgreSQL, so a misconfigured merchant client cannot contaminate our logs or database with CHD.
+- **Zero persistence and zero logging of `payment_token`.** `idempotency_key` stores only `request_hash` and the
+  *response* body; `payment`, `payment_attempt` and `outbox_event` store only `attempt_ref` and processor references.
+  `payment_token` lives in memory for the single outbound `charge` call (`inquire`, `refund` and `reconcile` never use
+  it) and is redacted from structured logs, error details and metrics.
+- **Multi-PSP failover caveat.** A token issued by Stripe's client SDK works only on Stripe, and an Adyen encrypted blob
+  works only on Adyen. Failing over a real card charge from `psp-a` to `psp-b` therefore requires a PSP-agnostic token
+  vault with a detokenizing egress proxy; optional milestone M7 models that isolated CDE boundary.
 
 ## 3. Checkout path
 
@@ -351,8 +372,15 @@ the behaviour, so a given request always gets the same result. There is no rando
 The stub also serves a settlement export for each day, as a CSV file. It keeps its own record of every charge and
 refund. That record, not our database, is the referee for `[S1-no-double-charge]`.
 
-`PSP_PROVIDER=stripe` swaps in a Stripe test-mode adapter behind the same `ProcessorPort`. It is for a manual smoke
-test only, never for the end-to-end suite or load tests.
+`PSP_PROVIDER=stripe` and `PSP_PROVIDER=adyen` (built in M6, after the M3 report) swap in real PSP test-mode adapters
+behind the same `ProcessorPort`. They are for manual verification and real-API contract checks only, never for CI, the
+end-to-end suite or load tests. All three providers simulate `payment_token` without raw PANs:
+
+| `PSP_PROVIDER` | Example `payment_token` sent to `POST /v1/payments` | What the adapter sends to the PSP | What it exercises |
+|---|---|---|---|
+| `stub` (default) | `tok_ok`, `tok_decline`, `tok_silent_capture`, … | `attempt_ref` and the token verbatim | Every fault, inquiry race and settlement break |
+| `stripe` (M6-T1) | `pm_card_visa`, `pm_card_visa_chargeDeclined` | Stripe's prebuilt server-side test `PaymentMethod` ID on a `PaymentIntent` | Two-step create + store ID + confirm, refunds, inquiry by Stripe ID |
+| `adyen` (M6-T2) | Vaulted `storedPaymentMethodId`, or symbolic `adyen_test_mc_ok`, `adyen_test_visa_declined` | `reference` = `attempt_ref`, plus `storedPaymentMethodId` or Adyen's `test_`-prefixed encrypted card wrapper | Enterprise PSP flow: `merchantReference`, async HMAC-signed PSP webhooks, Settlement Detail Report in `reconcile` |
 
 ## 10. Tests, metrics, benchmarks
 
@@ -405,12 +433,14 @@ gives a check from outside: its PSP delay is fixed, so the client's latency minu
 | Webhooks | One shared sender pool | A separate limit per merchant endpoint | One failing endpoint pushes other merchants' delivery above 5 s p99 |
 | Reconciliation | Command run by hand | Scheduled service with break ageing and alerts | It has to run daily without anyone starting it |
 
-- The rest of v1 stays as it is in v2: the inquiry worker inside the service, the PSP stub with its optional Stripe
-  adapter, and the k6 comparison report.
+- The rest of v1 stays as it is in v2: the inquiry worker inside the service, the PSP stub (plus the M6 Stripe and Adyen
+  test-mode adapters), and the k6 comparison report.
 - 1,000 events/s comes from SD-44, where it is illustrative. 1,200 commits/s comes from this project's brief; SD-44
   plans 2,000 for one primary. M3 replaces both with values measured on a named host. The 200 ms, 10 % and 5 s limits
   are proposals.
 - At two commits per payment, 1,200 commits/s is about 600 payments per second.
+- M5 builds the events row as a learning step, whether or not its trigger is met. See
+  [ADR-0003](adrs/ADR-0003-skip-locked-outbox-and-v2-cdc-trigger.md#amendment-2026-12-28).
 - A v2 step is built in both services or in neither. Otherwise the comparison stops being fair.
 - `merchant_id` is already on every row that would move to a shard, so v1 doesn't block that step.
 
@@ -476,7 +506,7 @@ a result." **payment-runtime-lab is that experiment,** run on a small but comple
 **How evidence flows back**
 
 1. payment-runtime-lab links to SD-44 here and in the README. That is in place.
-2. SD-44 links back. Its Markdown is generated, so the change goes in
+2. SD-44 links back. This is still to do, in M3-T8. Its Markdown is generated, so the change goes in
    `video/src/gen.py`, in the `lab` note the generator already supports, followed by the `markdown` stage of
    `ref_solution.py`:
 

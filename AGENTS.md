@@ -5,7 +5,7 @@ Rules for any coding agent, and any person, working in this repo. `CLAUDE.md` im
 **payment-runtime-lab** is one payment service built twice, in Go and in Spring-free Java 25, and compared under the same
 contract, database rules, failures and load.
 
-**Stage: `v1`. Status: documentation only.** Write no service code until the M1 plan is approved.
+**Stage: `v1`. Status: M1 approved.** Follow `docs/roadmap.md`; there is no service code on `main` yet.
 
 ## Read what your task needs
 
@@ -16,7 +16,9 @@ contract, database rules, failures and load.
 | Change the schema, refunds, webhooks or reconciliation | `docs/architecture.md` §6–§7 |
 | Change a timeout, limit, pool or the breaker | `docs/architecture.md` §8 |
 | Work on the stub, tests, metrics or benchmarks | `docs/architecture.md` §9–§10 |
-| Add Kafka, a balance table, shards or a scheduler | `docs/architecture.md` §11. That is v2: stop and ask. |
+| Touch PCI boundaries, tokens or real PSP adapters | `docs/architecture.md` §2, §9, and `docs/adrs/` |
+| Add Kafka, a balance table, shards or a scheduler | `docs/architecture.md` §11. That is v2: stop and ask, unless the issue is in M5. |
+| Pick or plan a task | `docs/roadmap.md`, then the GitHub issue |
 | Ask "why not X?" | `docs/adrs/` |
 
 If two sources disagree, the order is: hard rules below, ADRs, `docs/prd.md`, `docs/architecture.md`, code comments. Report the
@@ -42,6 +44,8 @@ conflict. Don't pick a side silently.
 12. **Never write a number you didn't measure** without calling it a target or an estimate. A measurement comes with its
     command, commit, host and date.
 13. **Never weaken a test to make it pass.** A failing invariant test is a finding.
+14. **Stay out of PCI card-data scope.** Never accept, store or log a PAN, expiry or CVV/SAD, and never persist or log
+    `payment_token`: hold it in memory for the single `charge` call only, and reject PAN-shaped digit strings with `400`.
 
 ## Verification commands
 
@@ -50,9 +54,10 @@ Only `verify-docs` exists today. Until another target lands, say "not available 
 | Command | What it proves | Arrives in |
 |---|---|---|
 | `make verify-docs` | The docs site builds, with no broken page link or anchor | Now |
-| `make verify-go` | Go service: format, lint, unit and database tests | M1 |
-| `make verify-java` | Java service: the same, plus the ban in rule 9 | M2 |
-| `make test-e2e` | The shared suite against `TARGET=go` or `TARGET=java` | M1 (Go), M2 (Java) |
+| `make verify-contract`, `make verify-stub` | The OpenAPI file is valid; the PSP stub behaves as documented | M1 |
+| `make verify-java` | Java service: format, lint, unit and database tests, plus the ban in rule 9 | M1 |
+| `make verify-go` | Go service: format, lint, unit and database tests | M2 |
+| `make test-e2e` | The shared suite against `TARGET=go` or `TARGET=java` | M1 (Java), M2 (Go) |
 | `make bench-compare` | All load profiles on both services, then the comparison report | M3 |
 
 Tests need Docker. If it isn't running, they were **not run**. Never report them as passed.
@@ -61,7 +66,7 @@ Tests need Docker. If it isn't running, they were **not run**. Never report them
 
 - Each task is one GitHub issue and one pull request, with `Closes #n` in its body. The issue holds the scope and the
   acceptance criteria.
-- `owner:me` issues belong to the author. An AI worker takes only an `owner:ai` issue whose blockers are all closed, and
+- `owner:me` issues belong to the author; AI helps only when asked, or as described in Guided tasks. An AI worker takes only an `owner:ai` issue whose blockers are all closed, and
   works in its own git worktree.
 - Only the author merges.
 - Do one approved task at a time, then stop. Don't start the next because it looks related.
@@ -70,12 +75,33 @@ Tests need Docker. If it isn't running, they were **not run**. Never report them
 - A decision that changes the architecture needs a new ADR with the next free number.
 - Commit, push or open a pull request only when asked.
 
+## Guided tasks
+
+Issues labelled `mode:guided` exist so that the author learns by writing the code. AI prepares; the author implements.
+
+**AI delivers a draft pull request with:**
+
+1. Tests for every acceptance criterion. They compile, and fail for the right reason: the missing behaviour.
+2. The shape of the code: packages, types, signatures and wiring. Bodies return a "not implemented" error.
+3. `HINT` comments where a decision has to be made. A hint names the concept, the trap and what to read. It doesn't
+   contain the answer.
+4. A learning note in the pull request description, with small runnable snippets. They show the technique on an
+   unrelated example, never on this task's code.
+
+**Then AI stops.**
+
+- Never write or push the implementation, even if it is one line, unless the author asks for that exact part.
+- When the author is stuck, help in steps: a question, then a pointer, then a snippet on another example.
+- If a test is wrong, fix the test and say why. Rule 13 still holds.
+- When the tests pass, review the author's code for correctness and for how a Go engineer would write it.
+- `HINT` comments are removed before the merge. `main` never contains a failing test or an unfinished body.
+
 ## Handoff format
 
 End every task with this, and keep the headings:
 
 ```text
-Task:          M1-T5, checkout path
+Task:          M1-T9, checkout path
 Changed:       files or areas, one line each
 Invariants:    which of S1–S3, L1–L2 this touches, and the test that covers each
 Verified:      command → result, copied from the output
