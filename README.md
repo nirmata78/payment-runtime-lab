@@ -146,7 +146,8 @@ design.
 ## Contributing
 
 Contributions are welcome. Issues labelled
-[`good first issue`](https://github.com/nirmata78/payment-runtime-lab/contribute) are open to anyone, and
+[`good first issue`](https://github.com/nirmata78/payment-runtime-lab/contribute) or
+[`help wanted`](https://github.com/nirmata78/payment-runtime-lab/labels/help%20wanted) are open to anyone, and
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to claim one, check your work and get it merged.
 
 ## Licence
