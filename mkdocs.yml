@@ -1,0 +1,44 @@
+site_name: payment-runtime-lab
+site_description: One payment service built twice, in Go and Spring-free Java 25, and compared under the same failures and load
+site_url: https://nirmata78.github.io/payment-runtime-lab/
+repo_url: https://github.com/nirmata78/payment-runtime-lab
+repo_name: nirmata78/payment-runtime-lab
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, content.code.copy, search.highlight]
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: { icon: material/brightness-7, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: { icon: material/brightness-4, name: Light mode }
+
+exclude_docs: requirements.txt
+
+validation:
+  omitted_files: warn
+  unrecognized_links: warn
+  anchors: warn
+
+markdown_extensions:
+  - tables
+  - admonition
+  - attr_list
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Product requirements: prd.md
+  - Architecture: architecture.md
+  - Decisions:
+      - adrs/index.md
+      - 0001 Two runtimes: adrs/ADR-0001-dual-runtime-go-vs-revolut-style-java.md
+      - 0002 PSP stub: adrs/ADR-0002-deterministic-psp-stub-and-stripe-adapter.md
+      - 0003 Polled outbox: adrs/ADR-0003-skip-locked-outbox-and-v2-cdc-trigger.md

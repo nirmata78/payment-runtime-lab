@@ -1,0 +1,86 @@
+# AGENTS.md
+
+Rules for any coding agent, and any person, working in this repo. `CLAUDE.md` imports this file.
+
+**payment-runtime-lab** is one payment service built twice, in Go and in Spring-free Java 25, and compared under the same
+contract, database rules, failures and load.
+
+**Stage: `v1`. Status: documentation only.** Write no service code until the M1 plan is approved.
+
+## Read what your task needs
+
+| You are about to… | Read |
+|---|---|
+| Change behaviour, a status code or a target | `docs/prd.md` |
+| Touch checkout, states or idempotency | `docs/architecture.md` §3–§5 |
+| Change the schema, refunds, webhooks or reconciliation | `docs/architecture.md` §6–§7 |
+| Change a timeout, limit, pool or the breaker | `docs/architecture.md` §8 |
+| Work on the stub, tests, metrics or benchmarks | `docs/architecture.md` §9–§10 |
+| Add Kafka, a balance table, shards or a scheduler | `docs/architecture.md` §11. That is v2: stop and ask. |
+| Ask "why not X?" | `docs/adrs/` |
+
+If two sources disagree, the order is: hard rules below, ADRs, `docs/prd.md`, `docs/architecture.md`, code comments. Report the
+conflict. Don't pick a side silently.
+
+## Hard rules
+
+1. **Money is an integer** in minor units with an ISO-4217 code: `int64` in Go, `long` in Java. Never a float or decimal.
+2. **The journal is append-only.** Never `UPDATE` or `DELETE` `journal_entry` or `journal_txn`. Correct a mistake with a
+   new balanced transaction.
+3. **Idempotency is insert-first.** Never `SELECT`, then `INSERT`. The unique key decides who wins.
+4. **Commit `payment_attempt` before calling the PSP.** Every time, refunds included.
+5. **`AMBIGUOUS` is not a failure.** Never send that charge or refund again, not even through an HTTP client's automatic
+   retry, and never move it to another PSP. Record `UNKNOWN`, answer `202`, and inquire by `attempt_ref`.
+6. **One commit** holds the state change, journal entries, stored answer and `outbox_event`.
+7. **No network call inside a transaction,** and no database connection held while waiting for the PSP.
+8. **One deadline per request.** Each hop gets `min(its cap, time left − reserve)`, response body included. Never add a
+   separate timeout.
+9. **No Spring, Hibernate or JPA** in `services/payment-java`, not even as an indirect dependency.
+10. **Contract first.** Change `api/v1/openapi.yaml`, then the services. Never edit generated code.
+11. **Keep the services equal.** A change to behaviour, schema, limits or metric names lands in both, or the handoff says
+    which one is behind. Don't copy code structure from one language to the other.
+12. **Never write a number you didn't measure** without calling it a target or an estimate. A measurement comes with its
+    command, commit, host and date.
+13. **Never weaken a test to make it pass.** A failing invariant test is a finding.
+
+## Verification commands
+
+Only `verify-docs` exists today. Until another target lands, say "not available yet" instead of inventing a substitute.
+
+| Command | What it proves | Arrives in |
+|---|---|---|
+| `make verify-docs` | The docs site builds, with no broken page link or anchor | Now |
+| `make verify-go` | Go service: format, lint, unit and database tests | M1 |
+| `make verify-java` | Java service: the same, plus the ban in rule 9 | M2 |
+| `make test-e2e` | The shared suite against `TARGET=go` or `TARGET=java` | M1 (Go), M2 (Java) |
+| `make bench-compare` | All load profiles on both services, then the comparison report | M3 |
+
+Tests need Docker. If it isn't running, they were **not run**. Never report them as passed.
+
+## Working on a task
+
+- Each task is one GitHub issue and one pull request, with `Closes #n` in its body. The issue holds the scope and the
+  acceptance criteria.
+- `owner:me` issues belong to the author. An AI worker takes only an `owner:ai` issue whose blockers are all closed, and
+  works in its own git worktree.
+- Only the author merges.
+- Do one approved task at a time, then stop. Don't start the next because it looks related.
+- Name tests after what they prove, for example `FR1-AC4` or `S2-ledger-always-balances`.
+- If a task is unclear, contradicts a document or needs something out of scope, stop and ask.
+- A decision that changes the architecture needs a new ADR with the next free number.
+- Commit, push or open a pull request only when asked.
+
+## Handoff format
+
+End every task with this, and keep the headings:
+
+```text
+Task:          M1-T5, checkout path
+Changed:       files or areas, one line each
+Invariants:    which of S1–S3, L1–L2 this touches, and the test that covers each
+Verified:      command → result, copied from the output
+Not verified:  what you didn't run, and why
+Parity:        Go and Java equal / Java behind on …
+Deviations:    anything that differs from the docs, and why
+Next:          the next task, or the decision you need
+```

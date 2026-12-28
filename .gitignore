@@ -1,0 +1,28 @@
+.DS_Store
+.idea/
+*.iml
+.vscode/
+
+# docs site
+site/
+.venv-docs/
+
+# builds
+bin/
+build/
+.gradle/
+.kotlin/
+*.test
+coverage.out
+
+# secrets and local config
+.env
+.env.*
+!.env.example
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
