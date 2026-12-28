@@ -48,8 +48,8 @@ conflict. Don't pick a side silently.
 13. **Never weaken a test to make it pass.** A failing invariant test is a finding.
 14. **Stay out of PCI card-data scope.** Never accept, store or log a PAN, expiry or CVV/SAD, and never persist or log
     `payment_token`: hold it in memory for the single `charge` call only, and reject PAN-shaped digit strings with `400`.
-    A canonical UUID is the one exception. Digits in it that look like a PAN are chance, and nobody sends a card number
-    packed inside a UUID.
+    A canonical UUID is the one exception. Digits in it that look like a PAN are almost always chance. We accept the
+    unlikely case of a card number packed inside a UUID on purpose.
 
 ## Verification commands
 
