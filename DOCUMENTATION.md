@@ -30,6 +30,7 @@ The API contract, [`api/v1/openapi.yaml`](api/v1/openapi.yaml), is `intent` too:
 
 ## Working in the repo
 
+- [CONTRIBUTING.md](CONTRIBUTING.md) `intent` — How to claim an issue, check your work and get it merged.
 - [AGENTS.md](AGENTS.md) `intent` — Hard rules, commands, documentation protocol and handoff format.
 
 ## Services and tools

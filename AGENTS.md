@@ -73,6 +73,8 @@ Tests need Docker. If it isn't running, they were **not run**. Never report them
   acceptance criteria.
 - `owner:me` issues belong to the author; AI helps only when asked, or as described in Guided tasks. An AI worker takes only an `owner:ai` issue whose blockers are all closed, and
   works in its own git worktree.
+- Issues labelled `help wanted` are for outside contributors; [CONTRIBUTING.md](CONTRIBUTING.md) has the steps. A
+  contributor's own agent may work on one once the contributor has claimed it. The author's AI workers don't take them.
 - Only the author merges, except that CodeRabbit may squash-merge the author's own low-risk PRs that pass its automation.
   Agents never merge.
 - Do one approved task at a time, then stop. Don't start the next because it looks related.

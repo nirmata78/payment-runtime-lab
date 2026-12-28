@@ -74,6 +74,7 @@ payment-runtime-lab/
 │   ├── roadmap.md           milestones, tasks and their order
 │   └── adrs/                decisions, with the options we rejected
 ├── DOCUMENTATION.md         index of every page, and who owns it: people or the code
+├── CONTRIBUTING.md          how to claim an issue, check your work and get it merged
 ├── AGENTS.md                rules and commands for contributors, human or AI
 ├── CLAUDE.md                imports AGENTS.md
 ├── api/v1/openapi.yaml      the one API contract
@@ -141,6 +142,12 @@ Tasks and their order are in the [roadmap](docs/roadmap.md).
 
 The scale figures are estimates for a design exercise. They are not any company's numbers, and this is not any company's
 design.
+
+## Contributing
+
+Contributions are welcome. Issues labelled
+[`good first issue`](https://github.com/nirmata78/payment-runtime-lab/contribute) are open to anyone, and
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to claim one, check your work and get it merged.
 
 ## Licence
 
