@@ -1,10 +1,19 @@
 .DEFAULT_GOAL := help
 VENV := .venv-docs
+VACUUM_VERSION := v0.44.0
+VACUUM := bin/vacuum-$(VACUUM_VERSION)
 
-.PHONY: help verify-docs docs-serve
+.PHONY: help verify-contract verify-docs docs-serve
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
+
+$(VACUUM):
+	GOBIN=$(CURDIR)/bin go install github.com/daveshanley/vacuum@$(VACUUM_VERSION)
+	mv bin/vacuum $@
+
+verify-contract: $(VACUUM) ## Lint the OpenAPI contract, its examples and the PRD's answer tables
+	$(VACUUM) lint -d -b --no-clip --no-update-check --remote=false -n warn -r api/vacuum-rules.yaml api/v1/openapi.yaml
 
 $(VENV)/.installed: docs/requirements.txt
 	python3 -m venv $(VENV)

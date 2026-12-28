@@ -48,15 +48,18 @@ conflict. Don't pick a side silently.
 13. **Never weaken a test to make it pass.** A failing invariant test is a finding.
 14. **Stay out of PCI card-data scope.** Never accept, store or log a PAN, expiry or CVV/SAD, and never persist or log
     `payment_token`: hold it in memory for the single `charge` call only, and reject PAN-shaped digit strings with `400`.
+    A canonical UUID is the one exception. Digits in it that look like a PAN are almost always chance. We accept the
+    unlikely case of a card number packed inside a UUID on purpose.
 
 ## Verification commands
 
-Only `verify-docs` exists today. Until another target lands, say "not available yet" instead of inventing a substitute.
+Only `verify-docs` and `verify-contract` exist today. Until another target lands, say "not available yet" instead of inventing a substitute.
 
 | Command | What it proves | Arrives in |
 |---|---|---|
 | `make verify-docs` | The docs site builds with no broken page link or anchor, and `DOCUMENTATION.md` lists every page | Now |
-| `make verify-contract`, `make verify-stub` | The OpenAPI file is valid; the PSP stub behaves as documented | M1 |
+| `make verify-contract` | The OpenAPI file is valid, its examples match their schemas, and every FR1 and FR2 answer has one | Now |
+| `make verify-stub` | The PSP stub behaves as documented | M1 |
 | `make verify-java` | Java service: format, lint, unit and database tests, plus the ban in rule 9 | M1 |
 | `make verify-go` | Go service: format, lint, unit and database tests | M2 |
 | `make test-e2e` | The shared suite against `TARGET=go` or `TARGET=java` | M1 (Java), M2 (Go) |
@@ -70,7 +73,11 @@ Tests need Docker. If it isn't running, they were **not run**. Never report them
   acceptance criteria.
 - `owner:me` issues belong to the author; AI helps only when asked, or as described in Guided tasks. An AI worker takes only an `owner:ai` issue whose blockers are all closed, and
   works in its own git worktree.
-- Only the author merges.
+- Issues labelled `good first issue` or `help wanted` are for outside contributors; [CONTRIBUTING.md](CONTRIBUTING.md)
+  has the steps. A contributor's own agent may work on one once the contributor has claimed it. The author's AI workers
+  don't take them.
+- Only the author merges, except that CodeRabbit may squash-merge the author's own low-risk PRs that pass its automation.
+  Agents never merge.
 - Do one approved task at a time, then stop. Don't start the next because it looks related.
 - Name tests after what they prove, for example `FR1-AC4` or `S2-ledger-always-balances`.
 - If a task is unclear, contradicts a document or needs something out of scope, stop and ask.

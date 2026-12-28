@@ -7,8 +7,10 @@ shows the order. A task is ready when everything it depends on is closed.
 skeleton, webhooks and the end-to-end suite, so the author's code is judged by tests someone else wrote. In M2 the author
 writes all the service's Go as guided tasks: AI prepares failing tests, the shape of the code and hints, and the author
 makes the tests pass. The rules are in
-[AGENTS.md](https://github.com/nirmata78/payment-runtime-lab/blob/main/AGENTS.md#guided-tasks). The author reviews and
-merges everything.
+[AGENTS.md](https://github.com/nirmata78/payment-runtime-lab/blob/main/AGENTS.md#guided-tasks). The author reviews
+everything and merges it, except that CodeRabbit may squash-merge the author's own low-risk PRs that pass its automation.
+Agents never merge. Tasks marked "contributor" are open to anyone:
+[CONTRIBUTING.md](https://github.com/nirmata78/payment-runtime-lab/blob/main/CONTRIBUTING.md) says how to take one.
 
 **How far ahead we plan.** M1 is specified in full. M2 and M3 are shorter and get updated before they start. M4 and M5
 each begin with one planning task after the M3 report; M6 adds real Stripe and Adyen test-mode adapters after M3; and
@@ -38,8 +40,10 @@ flowchart LR
     M1T14["M1-T14"]
     M1T15["M1-T15"]:::me
     M1T16["M1-T16"]:::me
+    M1T17["M1-T17"]
     M1T3 --> M1T4
     M1T1 --> M1T5
+    M1T1 --> M1T17
     M1T2 --> M1T6
     M1T5 --> M1T6
     M1T6 --> M1T7
@@ -80,6 +84,7 @@ Thick borders mark the author's tasks.
 | [M1-T14](https://github.com/nirmata78/payment-runtime-lab/issues/14) | Signed webhooks from the outbox | AI | M1-T10 |
 | [M1-T15](https://github.com/nirmata78/payment-runtime-lab/issues/15) | Account entries and derived balance | author | M1-T10 |
 | [M1-T16](https://github.com/nirmata78/payment-runtime-lab/issues/16) | Reconciliation command | author | M1-T13 |
+| [M1-T17](https://github.com/nirmata78/payment-runtime-lab/issues/45) | Ignore dots and underscores in the card-number check | contributor | M1-T1 |
 
 ## M2 · Go service
 

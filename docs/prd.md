@@ -60,7 +60,7 @@ The merchant sends `merchant_id`, `amount_minor` (an integer), `currency` (ISO-4
 | Same key, same payload, first request still running | `409` with `Retry-After: 1` | Unchanged |
 | Same key, same payload, first request finished | The stored answer, with `Idempotency-Replayed: true` | Unchanged |
 | Same key, different payload | `422` | Unchanged |
-| No key, malformed body, bad amount or currency | `400` | Not used |
+| No key, malformed body, unknown merchant, bad amount or currency | `400` | Not used |
 | This request sent nothing to the PSP, because it is down or we are shedding load | `503` with `Retry-After` | Not used up |
 
 "Same payload" is decided by a SHA-256 fingerprint of the request's meaning, so whitespace and field order don't
@@ -171,6 +171,8 @@ These are targets. Nothing here is measured until the M3 report.
 - **Cardholder data (PCI DSS CDE scope).** The payment services never accept, store or log raw card numbers (PAN),
   expiry dates or sensitive authentication data (CVV/CVC, PIN, track or 3DS secrets). Card capture and tokenization live
   upstream in PSP client SDKs or an isolated token vault (explored separately as an optional learning milestone, M7).
+  The check at the door catches accidental leaks. It accepts every canonical UUID, so it would miss a card number
+  deliberately packed inside one.
 - **Currency conversion.** Every payment stays in one currency.
 - **Spring Framework, Hibernate or JPA.** The Java build exists to show what Java costs without them.
 - **Parts of SD-44 left out of v1:** separate authorise, capture and void; chargebacks; the finance endpoint

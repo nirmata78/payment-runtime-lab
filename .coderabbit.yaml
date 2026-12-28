@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+# Keep the dashboard settings for everything this file doesn't set.
+inheritance: true
+
+reviews:
+  # Fail the required CodeRabbit check when a review stops on an error.
+  # A rate-limited review still ends as neutral, which GitHub accepts as a pass.
+  fail_commit_status: true

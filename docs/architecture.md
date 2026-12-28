@@ -83,7 +83,10 @@ outside CDE scope:
   `payment_token`.
 - **Reject PAN leaks at the door.** Validation rejects any `payment_token` or `Idempotency-Key` containing 13–19
   consecutive digits (ignoring spaces and hyphens) with `400` and code `PAN_NOT_ALLOWED` before hashing, logging or
-  touching PostgreSQL, so a misconfigured merchant client cannot contaminate our logs or database with CHD.
+  touching PostgreSQL, so a misconfigured merchant client cannot contaminate our logs or database with CHD. A value in
+  canonical UUID form (8-4-4-4-12) is exempt, because about 2 % of random UUIDs would match by chance. This check
+  catches accidental leaks, and a leaked card number doesn't arrive in UUID form. It doesn't stop a caller who packs one
+  inside a UUID on purpose, for example `41111111-1111-1111-8abc-def012345678`. We accept that risk.
 - **Zero persistence and zero logging of `payment_token`.** `idempotency_key` stores only `request_hash` and the
   *response* body; `payment`, `payment_attempt` and `outbox_event` store only `attempt_ref` and processor references.
   `payment_token` lives in memory for the single outbound `charge` call (`inquire`, `refund` and `reconcile` never use
@@ -138,6 +141,8 @@ adapter service, which this lab doesn't have. With every step at its cap, the to
   no time to record `UNKNOWN`. If less than 300 ms is left for the PSP, we don't send.
 - **After TX1, a client disconnect changes nothing.** A merchant hanging up must not cut a charge short or stop us
   recording it. In Go this means detaching the PSP call and TX2 from the request's context, and keeping the deadline.
+- **If TX1 fails, the answer is `503`** with code `SERVICE_UNAVAILABLE`. Nothing was sent. The API never answers `500` on
+  purpose.
 - **If TX2 fails, the answer is `202 UNKNOWN`,** whatever the PSP said. Nothing is recorded yet, so the inquiry worker
   finishes the job.
 - **The key comes before the permit.** A replay must work even when every permit is taken. If no PSP is available, TX1
@@ -219,18 +224,21 @@ merchant in the primary key comes from the payment.
 - `NOT_SENT` deletes the key in the same transaction that closes the payment.
 - If the process died, the inquiry worker marks the payment `UNKNOWN` and stores the matching `202`. Clients then stop
   getting `409`.
+- The `202` body holds only what TX1 already saved, so the worker can rebuild exactly what the client may have seen. It
+  has no `version` or `updated_at`.
 - Rows expire after 7 days.
 
 ## 6. Data model
 
 `ledger_go` and `ledger_java` are separate PostgreSQL 18 databases with the same ten tables. Names follow SD-44.
+`payment_id`, `refund_id`, `attempt_ref` and `event_id` are UUIDv7. All other IDs are `bigint`.
 
 | Table | Holds | Worth knowing |
 |---|---|---|
 | `merchant` | Seeded test merchants | Webhook URL and secret, `fee_bps`. *Not in SD-44.* |
 | `account` | Ledger accounts, per merchant and currency | One `PSP_CLEARING` per PSP, one `MERCHANT_PAYABLE`, one `FEE_REVENUE`. **No balance column.** |
 | `payment` | One checkout | `state`, `version`, `amount_minor`, `refunded_minor` |
-| `refund` | One refund request | Own state, amount and reason. *Not in SD-44.* |
+| `refund` | One refund request | Own state, amount, and why it was declined. *Not in SD-44.* |
 | `payment_attempt` | One call to a PSP | Key `attempt_ref`; `kind` (`CHARGE` or `REFUND`), `processor`, `state`, `next_inquire_at`, `resolved_at`, `settled_at` |
 | `journal_txn` | One balanced posting | `kind`; `attempt_ref` is unique |
 | `journal_entry` | Its legs | `signed_minor`: above zero is a debit, below zero a credit, zero is not allowed |
@@ -280,8 +288,9 @@ No row changed means the refund is over the cap or the payment isn't captured, s
 refunds are serialised by the row lock. The amount stays reserved while a refund is `UNKNOWN` and is given back if it is
 declined or never sent. A refund always goes to the PSP that took the charge.
 
-**Webhooks.** Every state after `CREATED` writes one `outbox_event` row, in the same commit as the change. The poller
-then:
+**Webhooks.** Every state after `CREATED` writes one `outbox_event` row, in the same commit as the change. Its payload is
+the whole payment as it was at that commit, refunds included, so every commit that changes a refund also raises
+`payment.version`. The poller then:
 
 1. claims up to 50 due rows with `FOR UPDATE SKIP LOCKED`, moves `next_attempt_at` 30 s ahead, and commits;
 2. sends them with no lock or connection held;
@@ -350,6 +359,17 @@ per second, which is what one SD-44 pod sends to one bank:
 
 The two stubs exist for that last rule. With a single PSP there would be nowhere to fail over to, and the test would
 prove nothing.
+
+**`Retry-After` on a `503`** is configurable. Both services use the same settings and defaults, and refuse to start with a
+value below 1:
+
+| Setting | Default | Sent with |
+|---|---|---|
+| `RETRY_AFTER_PSP_UNAVAILABLE_SECONDS` | 10, the breaker's open time | `PSP_UNAVAILABLE` |
+| `RETRY_AFTER_SERVICE_UNAVAILABLE_SECONDS` | 1 | `SERVICE_UNAVAILABLE` |
+
+The defaults are starting points, not measurements. Load tests, in staging or production too if we get there, can show
+better ones. The `409` for a key in use always says `1`.
 
 ## 9. PSP stub
 

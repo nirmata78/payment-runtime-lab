@@ -35,12 +35,33 @@ jobs:
       - name: Check local links in the root Markdown files
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
-          args: --offline --include-fragments --no-progress README.md AGENTS.md DOCUMENTATION.md
+          args: --offline --include-fragments --no-progress README.md AGENTS.md DOCUMENTATION.md CONTRIBUTING.md
           fail: true
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
           path: site
+
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: echo "vacuum=$(sed -n 's/^VACUUM_VERSION := //p' Makefile)" >> "$GITHUB_OUTPUT"
+      # Building the linter takes minutes, so keep the binary until its version changes.
+      - id: linter
+        uses: actions/cache@v6
+        with:
+          path: bin/vacuum-${{ steps.version.outputs.vacuum }}
+          key: vacuum-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.vacuum }}
+      - uses: actions/setup-go@v6
+        if: steps.linter.outputs.cache-hit != 'true'
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: Makefile
+      - name: Lint the OpenAPI contract
+        run: make verify-contract
 
   deploy-docs:
     needs: docs
