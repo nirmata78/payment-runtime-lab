@@ -42,6 +42,18 @@ jobs:
         with:
           path: site
 
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: Makefile
+      - name: Lint the OpenAPI contract
+        run: make verify-contract
+
   deploy-docs:
     needs: docs
     if: github.ref == 'refs/heads/main'

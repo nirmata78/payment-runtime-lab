@@ -51,12 +51,13 @@ conflict. Don't pick a side silently.
 
 ## Verification commands
 
-Only `verify-docs` exists today. Until another target lands, say "not available yet" instead of inventing a substitute.
+Only `verify-docs` and `verify-contract` exist today. Until another target lands, say "not available yet" instead of inventing a substitute.
 
 | Command | What it proves | Arrives in |
 |---|---|---|
 | `make verify-docs` | The docs site builds with no broken page link or anchor, and `DOCUMENTATION.md` lists every page | Now |
-| `make verify-contract`, `make verify-stub` | The OpenAPI file is valid; the PSP stub behaves as documented | M1 |
+| `make verify-contract` | The OpenAPI file is valid, its examples match their schemas, and every FR1 and FR2 answer has one | Now |
+| `make verify-stub` | The PSP stub behaves as documented | M1 |
 | `make verify-java` | Java service: format, lint, unit and database tests, plus the ban in rule 9 | M1 |
 | `make verify-go` | Go service: format, lint, unit and database tests | M2 |
 | `make test-e2e` | The shared suite against `TARGET=go` or `TARGET=java` | M1 (Java), M2 (Go) |

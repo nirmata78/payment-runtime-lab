@@ -26,6 +26,8 @@ If a page's tier is unclear, it is `intent`.
 - [ADR-0002](docs/adrs/ADR-0002-deterministic-psp-stub-and-stripe-adapter.md) `intent` — A PSP stub for all tests, then Stripe and Adyen.
 - [ADR-0003](docs/adrs/ADR-0003-skip-locked-outbox-and-v2-cdc-trigger.md) `intent` — Poll the outbox in v1; Kafka only on measured triggers.
 
+The API contract, [`api/v1/openapi.yaml`](api/v1/openapi.yaml), is `intent` too: it is written by hand, before the code.
+
 ## Working in the repo
 
 - [AGENTS.md](AGENTS.md) `intent` — Hard rules, commands, documentation protocol and handoff format.

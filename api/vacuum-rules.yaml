@@ -1,0 +1,293 @@
+# Lint rules for v1/openapi.yaml, used by `make verify-contract`. Every finding of level warn or above fails.
+extends: [[vacuum:oas, recommended]]
+
+rules:
+  # Our JSON is snake_case, as in the PRD.
+  camel-case-properties: off
+  # The same field means the same thing in several schemas.
+  description-duplication: off
+  # Shared examples have a summary instead.
+  component-description: off
+
+  # Each row of the PRD's FR1 and FR2 tables is one named example. Deleting a row's example fails the lint.
+  fr1-rows:
+    description: Every FR1 row needs its response, headers and example
+    severity: error
+    resolved: true
+    given: $.paths['/v1/payments'].post.responses
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: ['201', '202', '400', '402', '409', '422', '503']
+          properties:
+            '201':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Idempotency-Replayed]}
+                content:
+                  type: object
+                  required: [application/json]
+                  properties:
+                    application/json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [captured, replayed]
+            '202':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Idempotency-Replayed]}
+                content:
+                  type: object
+                  required: [application/json]
+                  properties:
+                    application/json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [unknown]
+            '400':
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [key_missing, key_invalid, malformed, pan, amount, merchant, currency]
+            '402':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Idempotency-Replayed]}
+                content:
+                  type: object
+                  required: [application/json]
+                  properties:
+                    application/json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [declined]
+            '409':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Retry-After]}
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [key_in_use]
+            '422':
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [key_reused]
+            '503':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Retry-After]}
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [psp_unavailable, not_sent, service_unavailable]
+
+  fr2-rows:
+    description: Every FR2 answer needs its response, headers and example
+    severity: error
+    resolved: true
+    given: $.paths['/v1/payments/{payment_id}/refunds'].post.responses
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: ['201', '202', '400', '402', '404', '409', '422', '503']
+          properties:
+            '201':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Idempotency-Replayed]}
+                content:
+                  type: object
+                  required: [application/json]
+                  properties:
+                    application/json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [succeeded, replayed]
+            '202':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Idempotency-Replayed]}
+                content:
+                  type: object
+                  required: [application/json]
+                  properties:
+                    application/json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [unknown]
+            '400':
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [key_missing, key_invalid, malformed, pan, amount, exceeds_remaining, not_refundable]
+            '402':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Idempotency-Replayed]}
+                content:
+                  type: object
+                  required: [application/json]
+                  properties:
+                    application/json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [declined]
+            '404':
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [payment_not_found]
+            '409':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Retry-After]}
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [key_in_use]
+            '422':
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [key_reused]
+            '503':
+              type: object
+              required: [headers, content]
+              properties:
+                headers: {type: object, required: [Retry-After]}
+                content:
+                  type: object
+                  required: [application/problem+json]
+                  properties:
+                    application/problem+json:
+                      type: object
+                      required: [examples]
+                      properties:
+                        examples:
+                          type: object
+                          required: [psp_unavailable, not_sent, service_unavailable]
+
+  # Money and IDs are integers. A float must never enter the contract (hard rule 1).
+  no-floats:
+    description: Numbers must be integers, never floats
+    severity: error
+    given: $..type
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: ^number$
+
+  # Unknown fields in a request are refused.
+  strict-requests:
+    description: Request schemas must set additionalProperties to false
+    severity: error
+    given: $.components.schemas[?(@property == 'PaymentRequest' || @property == 'RefundRequest')]
+    then:
+      field: additionalProperties
+      function: schema
+      functionOptions:
+        schema: {const: false}

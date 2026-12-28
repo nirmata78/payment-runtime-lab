@@ -1,0 +1,1230 @@
+openapi: 3.1.0
+info:
+  title: payment-runtime-lab
+  version: 1.0.0
+  summary: Take a card payment once, refund it, and explain every balance.
+  description: |
+    The one contract for `payment-go` and `payment-java`. Both must behave exactly as written here.
+
+    **Money** is an integer in the currency's minor units. `5000` in USD is $50.00.
+
+    **Strict requests.** A body must be one JSON object. Unknown fields, missing fields and wrong types are refused. An
+    integer is written with digits only: `50.75`, `5000.0`, `5e3` and `"5000"` are all refused, although JSON Schema
+    itself would accept `5000.0`.
+
+    **Tolerant responses.** Clients must ignore response fields they don't know. A field that doesn't apply is left out,
+    never sent as `null`.
+
+    **Timestamps** are RFC 3339, in UTC with a `Z`, with exactly six decimals.
+
+    **Order of checks.** When a request is wrong in several ways, the first failing check decides the `code`:
+
+    1. `IDEMPOTENCY_KEY_MISSING`
+    2. `PAN_NOT_ALLOWED`, for the key
+    3. `IDEMPOTENCY_KEY_INVALID`
+    4. `MALFORMED_REQUEST`
+    5. `PAN_NOT_ALLOWED`, for `payment_token`
+    6. `INVALID_AMOUNT`
+    7. `UNKNOWN_MERCHANT`, or `PAYMENT_NOT_FOUND` for a refund
+    8. `UNSUPPORTED_CURRENCY`
+    9. The key: a replay, `IDEMPOTENCY_KEY_IN_USE` or `IDEMPOTENCY_KEY_REUSED`
+    10. `PAYMENT_NOT_REFUNDABLE`, then `REFUND_EXCEEDS_REMAINING`
+    11. `PSP_UNAVAILABLE`
+
+    The key comes before the refund rules, so a refund can still be replayed after the payment is fully refunded.
+    `SERVICE_UNAVAILABLE` can replace any answer that needs the database.
+
+    **No `500`.** If we fail before the PSP is called, the answer is `503`. If the PSP may have been called, it is `202`.
+    A `500` is always a bug.
+
+    **No authentication in v1.** Never expose this service to the internet.
+  license:
+    name: MIT
+    identifier: MIT
+  contact:
+    name: payment-runtime-lab
+    url: https://github.com/nirmata78/payment-runtime-lab
+servers:
+  - url: http://localhost:8081
+    description: payment-go
+  - url: http://localhost:8082
+    description: payment-java
+security: []
+tags:
+  - name: payments
+    description: Charge a card once, and follow up on the result.
+  - name: refunds
+    description: Give back all or part of a captured payment.
+  - name: accounts
+    description: Explain a balance from the ledger entries behind it.
+  - name: webhooks
+    description: What we send to the merchant.
+
+paths:
+  /v1/payments:
+    post:
+      operationId: createPayment
+      tags: [payments]
+      summary: Take a payment
+      description: |
+        Charges the card at most once and answers within 2,000 ms at p99.
+
+        **Always retry with the same `Idempotency-Key`.** That is safe after any answer, for 7 days. A new key, or the same
+        key after 7 days, is a new checkout that can charge again.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        description: The payment to take.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+            examples:
+              payment:
+                summary: 50.00 USD
+                value:
+                  merchant_id: 42
+                  amount_minor: 5000
+                  currency: USD
+                  payment_token: tok_ok
+      responses:
+        '201':
+          description: The PSP confirmed the charge. The answer is stored for the key.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+              examples:
+                captured:
+                  summary: Captured
+                  value: &captured
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    merchant_id: 42
+                    status: CAPTURED
+                    amount_minor: 5000
+                    currency: USD
+                    refunded_minor: 0
+                    attempt_ref: 01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10
+                    txn_id: 9001
+                    version: 2
+                    refunds: []
+                    created_at: '2027-01-04T10:15:30.120000Z'
+                    updated_at: '2027-01-04T10:15:30.431007Z'
+                replayed:
+                  summary: 'Same key, same payload, first request finished: the same body, with Idempotency-Replayed'
+                  value: *captured
+        '202':
+          description: |
+            **The outcome is unknown: the card may have been charged.** Don't pay again with a new key. Wait for the webhook,
+            or read the payment until its status changes. The answer is stored for the key, and a replay returns it even after
+            the payment is resolved.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnknownPayment'
+              examples:
+                unknown:
+                  summary: The PSP didn't answer in time
+                  value:
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    merchant_id: 42
+                    status: UNKNOWN
+                    amount_minor: 5000
+                    currency: USD
+                    attempt_ref: 01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10
+                    created_at: '2027-01-04T10:15:30.120000Z'
+        '400':
+          description: The request is wrong. Nothing was charged, and the key is not used.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                key_missing:
+                  $ref: '#/components/examples/IdempotencyKeyMissing'
+                key_invalid:
+                  $ref: '#/components/examples/IdempotencyKeyInvalid'
+                malformed:
+                  $ref: '#/components/examples/MalformedRequest'
+                pan:
+                  $ref: '#/components/examples/PanNotAllowed'
+                amount:
+                  $ref: '#/components/examples/InvalidAmount'
+                merchant:
+                  summary: No such merchant
+                  value:
+                    title: Bad Request
+                    status: 400
+                    code: UNKNOWN_MERCHANT
+                    detail: There is no merchant with this merchant_id.
+                currency:
+                  summary: Not an ISO 4217 code, or the merchant has no accounts in it
+                  value:
+                    title: Bad Request
+                    status: 400
+                    code: UNSUPPORTED_CURRENCY
+                    detail: This merchant has no accounts in this currency.
+        '402':
+          description: The PSP declined the charge. The answer is stored for the key. To try another card, use a new key.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+              examples:
+                declined:
+                  summary: Declined
+                  value:
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    merchant_id: 42
+                    status: DECLINED
+                    decline_reason: PSP_DECLINED
+                    amount_minor: 5000
+                    currency: USD
+                    refunded_minor: 0
+                    attempt_ref: 01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10
+                    version: 2
+                    refunds: []
+                    created_at: '2027-01-04T10:15:30.120000Z'
+                    updated_at: '2027-01-04T10:15:30.431007Z'
+        '409':
+          $ref: '#/components/responses/KeyInUse'
+        '422':
+          $ref: '#/components/responses/KeyReused'
+        '503':
+          description: |
+            This request charged nothing, and the key is not used up. Retry with the same key after `Retry-After`.
+
+            If the payment was recorded before we found out, `payment_id` names it. It ends as `DECLINED` with reason
+            `NOT_SENT`, and a `payment.declined` event follows. The retry creates a new payment.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfterUnavailable'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                psp_unavailable:
+                  $ref: '#/components/examples/PspUnavailable'
+                not_sent:
+                  summary: The payment was recorded, but the PSP refused the connection
+                  value:
+                    title: Service Unavailable
+                    status: 503
+                    code: PSP_UNAVAILABLE
+                    detail: Nothing was sent to the payment processor.
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                service_unavailable:
+                  $ref: '#/components/examples/ServiceUnavailable'
+
+  /v1/payments/{payment_id}:
+    get:
+      operationId: getPayment
+      tags: [payments]
+      summary: Read a payment
+      description: The current state, with every refund. This is where a merchant follows up on a `202`.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '200':
+          description: The payment as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+              examples:
+                partly_refunded:
+                  summary: Captured, with one refund
+                  value: &partly_refunded
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    merchant_id: 42
+                    status: CAPTURED
+                    amount_minor: 5000
+                    currency: USD
+                    refunded_minor: 2000
+                    attempt_ref: 01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10
+                    txn_id: 9001
+                    version: 4
+                    refunds:
+                      - refund_id: 01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08
+                        payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                        status: SUCCEEDED
+                        amount_minor: 2000
+                        attempt_ref: 01a4c8b0-1f21-7e02-b9d4-8a6c4f0e2d73
+                        txn_id: 9002
+                        created_at: '2027-01-04T10:20:28.000512Z'
+                        updated_at: '2027-01-04T10:20:28.310000Z'
+                    created_at: '2027-01-04T10:15:30.120000Z'
+                    updated_at: '2027-01-04T10:20:28.310000Z'
+                in_flight:
+                  summary: The PSP call is still running
+                  value:
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    merchant_id: 42
+                    status: CREATED
+                    amount_minor: 5000
+                    currency: USD
+                    refunded_minor: 0
+                    attempt_ref: 01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10
+                    version: 1
+                    refunds: []
+                    created_at: '2027-01-04T10:15:30.120000Z'
+                    updated_at: '2027-01-04T10:15:30.120000Z'
+        '404':
+          $ref: '#/components/responses/PaymentNotFound'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
+  /v1/payments/{payment_id}/refunds:
+    post:
+      operationId: createRefund
+      tags: [refunds]
+      summary: Refund a payment
+      description: |
+        Refunds all or part of a captured payment, in the payment's currency. The key follows the same rules as for a
+        payment, and belongs to the payment's merchant.
+
+        The amount is reserved before the PSP is called. It stays reserved while the refund is `UNKNOWN`, and is given back
+        if the refund ends as `DECLINED`.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        description: The refund to make.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+            examples:
+              partial:
+                summary: Refund 20.00 of 50.00 USD
+                value:
+                  amount_minor: 2000
+      responses:
+        '201':
+          description: The PSP confirmed the refund. The answer is stored for the key.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundResult'
+              examples:
+                succeeded:
+                  summary: 2000 of 5000 refunded
+                  value: &refund_succeeded
+                    refund_id: 01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    status: SUCCEEDED
+                    amount_minor: 2000
+                    attempt_ref: 01a4c8b0-1f21-7e02-b9d4-8a6c4f0e2d73
+                    txn_id: 9002
+                    created_at: '2027-01-04T10:20:28.000512Z'
+                    updated_at: '2027-01-04T10:20:28.310000Z'
+                    remaining_minor: 3000
+                replayed:
+                  summary: 'Same key, same payload, first request finished: the same body, with Idempotency-Replayed'
+                  value: *refund_succeeded
+        '202':
+          description: |
+            **The outcome is unknown: the refund may have happened.** Its amount stays reserved. Wait for the webhook, or read
+            the payment. The answer is stored for the key.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnknownRefund'
+              examples:
+                unknown:
+                  summary: The PSP didn't answer in time
+                  value:
+                    refund_id: 01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    status: UNKNOWN
+                    amount_minor: 2000
+                    attempt_ref: 01a4c8b0-1f21-7e02-b9d4-8a6c4f0e2d73
+                    created_at: '2027-01-04T10:20:28.000512Z'
+        '400':
+          description: The request is wrong, or the payment can't be refunded like this. The key is not used.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                key_missing:
+                  $ref: '#/components/examples/IdempotencyKeyMissing'
+                key_invalid:
+                  $ref: '#/components/examples/IdempotencyKeyInvalid'
+                malformed:
+                  $ref: '#/components/examples/MalformedRequest'
+                pan:
+                  $ref: '#/components/examples/PanNotAllowed'
+                amount:
+                  $ref: '#/components/examples/InvalidAmount'
+                exceeds_remaining:
+                  summary: More than what is left, counting refunds that are still UNKNOWN
+                  value:
+                    title: Bad Request
+                    status: 400
+                    code: REFUND_EXCEEDS_REMAINING
+                    detail: The refund is larger than the remaining amount.
+                not_refundable:
+                  summary: The payment is not CAPTURED, for example it is UNKNOWN or already REFUNDED
+                  value:
+                    title: Bad Request
+                    status: 400
+                    code: PAYMENT_NOT_REFUNDABLE
+                    detail: Only a captured payment can be refunded.
+        '402':
+          description: The PSP declined the refund. The reserved amount is given back. The answer is stored for the key.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundResult'
+              examples:
+                declined:
+                  summary: Declined
+                  value:
+                    refund_id: 01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    status: DECLINED
+                    decline_reason: PSP_DECLINED
+                    amount_minor: 2000
+                    attempt_ref: 01a4c8b0-1f21-7e02-b9d4-8a6c4f0e2d73
+                    created_at: '2027-01-04T10:20:28.000512Z'
+                    updated_at: '2027-01-04T10:20:28.310000Z'
+                    remaining_minor: 5000
+        '404':
+          $ref: '#/components/responses/PaymentNotFound'
+        '409':
+          $ref: '#/components/responses/KeyInUse'
+        '422':
+          $ref: '#/components/responses/KeyReused'
+        '503':
+          description: |
+            This request refunded nothing, and the key is not used up. Retry with the same key after `Retry-After`. A refund
+            always goes to the PSP that took the charge, so it can be unavailable while new payments still work.
+
+            If the refund was recorded before we found out, `payment_id` and `refund_id` name it. It ends as `DECLINED` with
+            reason `NOT_SENT`, and a `refund.declined` event follows.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfterUnavailable'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                psp_unavailable:
+                  $ref: '#/components/examples/PspUnavailable'
+                not_sent:
+                  summary: The refund was recorded, but the PSP refused the connection
+                  value:
+                    title: Service Unavailable
+                    status: 503
+                    code: PSP_UNAVAILABLE
+                    detail: Nothing was sent to the payment processor.
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    refund_id: 01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08
+                service_unavailable:
+                  $ref: '#/components/examples/ServiceUnavailable'
+
+  /v1/accounts/{account_id}/entries:
+    get:
+      operationId: listAccountEntries
+      tags: [accounts]
+      summary: List an account's entries and its balance
+      description: |
+        Entries come newest first. To read the next page, pass `next_before_entry_id` as `before_entry_id`.
+
+        The balance and `as_of_entry_id` cover the whole account, not just this page, and are computed again on each call.
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: The ledger account. A value that is not a known ID, whatever its form, gets `404`.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          example: 7
+        - name: before_entry_id
+          in: query
+          required: false
+          description: Return only entries with a lower `entry_id`. Leave it out for the first page.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          example: 18003
+        - name: limit
+          in: query
+          required: false
+          description: The most entries to return.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 50
+          example: 50
+      responses:
+        '200':
+          description: One page of entries, with the account's balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountEntries'
+              examples:
+                last_page:
+                  summary: A capture and a refund, on the only page
+                  value:
+                    account_id: 7
+                    merchant_id: 42
+                    type: PSP_CLEARING
+                    currency: USD
+                    balance_minor: 3000
+                    as_of_entry_id: 18004
+                    entries:
+                      - entry_id: 18004
+                        txn_id: 9002
+                        kind: REFUND
+                        signed_minor: -2000
+                        payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                        refund_id: 01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08
+                        attempt_ref: 01a4c8b0-1f21-7e02-b9d4-8a6c4f0e2d73
+                        created_at: '2027-01-04T10:20:28.310000Z'
+                      - entry_id: 18001
+                        txn_id: 9001
+                        kind: CAPTURE
+                        signed_minor: 5000
+                        payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                        attempt_ref: 01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10
+                        created_at: '2027-01-04T10:15:30.431007Z'
+                empty:
+                  summary: An account with no entries yet
+                  value:
+                    account_id: 8
+                    merchant_id: 42
+                    type: PSP_CLEARING
+                    currency: USD
+                    balance_minor: 0
+                    as_of_entry_id: 0
+                    entries: []
+        '400':
+          description: A query parameter is unknown, malformed or out of range.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                malformed:
+                  summary: A bad query parameter
+                  value:
+                    title: Bad Request
+                    status: 400
+                    code: MALFORMED_REQUEST
+                    detail: limit must be between 1 and 100.
+        '404':
+          description: There is no such account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                account_not_found:
+                  summary: Unknown account
+                  value:
+                    title: Not Found
+                    status: 404
+                    code: ACCOUNT_NOT_FOUND
+                    detail: There is no account with this ID.
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
+webhooks:
+  paymentEvent:
+    post:
+      operationId: receivePaymentEvent
+      tags: [webhooks]
+      summary: A payment or refund changed state
+      description: |
+        Sent to the merchant's endpoint after every change of state, except `CREATED`.
+
+        Delivery is **at least once** and may be **out of order**:
+
+        - Drop an event whose `event_id` you have already handled. Every retry carries the same one.
+        - Don't update your copy of the payment from an event whose `payment.version` is lower than the one you have.
+          Events from the same change share a version: the refund that completes a payment sends both `refund.succeeded` and
+          `payment.refunded`.
+
+        Answer with any `2xx` to accept. Anything else, or no answer, is retried with growing delays. After 12 failures the
+        event is parked for an operator.
+      parameters:
+        - name: X-Webhook-Signature
+          in: header
+          required: true
+          description: |
+            `t=<unix seconds>,v1=<hex>`, where `<hex>` is the lowercase HMAC-SHA256 of `<t>.<raw body>` with the merchant's
+            secret. Check it against the raw bytes, before parsing. The time is when this delivery was signed, so it differs
+            between retries.
+          schema:
+            type: string
+            pattern: ^t=[0-9]+,v1=[0-9a-f]{64}$
+          example: t=1799057730,v1=5f2b8c1d9e3a4f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentEvent'
+            examples:
+              captured:
+                summary: An UNKNOWN payment turned out to be captured
+                value:
+                  event_id: 01a4c8ac-0b3e-7f19-9d52-6c8e1a7b4f35
+                  type: payment.captured
+                  occurred_at: '2027-01-04T10:15:46.002310Z'
+                  payment:
+                    payment_id: 01a4c8ab-905b-7507-9474-d484610abf46
+                    merchant_id: 42
+                    status: CAPTURED
+                    amount_minor: 5000
+                    currency: USD
+                    refunded_minor: 0
+                    attempt_ref: 01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10
+                    txn_id: 9001
+                    version: 3
+                    refunds: []
+                    created_at: '2027-01-04T10:15:30.120000Z'
+                    updated_at: '2027-01-04T10:15:46.002310Z'
+              refund_succeeded:
+                summary: A partial refund succeeded
+                value:
+                  event_id: 01a4c8b0-2077-7b6a-8e41-f05d9c3a7e12
+                  type: refund.succeeded
+                  occurred_at: '2027-01-04T10:20:28.310000Z'
+                  refund_id: 01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08
+                  payment: *partly_refunded
+      responses:
+        2XX:
+          description: Accepted. The body is ignored.
+
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Names one checkout or refund, per merchant. Send a new UUID for each, and the same one on every retry. Quotes, if
+        any, are part of the key.
+
+        A key that contains 13 to 19 digits in a row, ignoring spaces and hyphens, looks like a card number and gets
+        `PAN_NOT_ALLOWED`. A UUID in its canonical 8-4-4-4-12 form is always accepted.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: ^[\x21-\x7E]+$
+      example: 55c34297-6367-4706-8fff-4fc2b02f8446
+    PaymentId:
+      name: payment_id
+      in: path
+      required: true
+      description: The payment. A value that is not a known ID, whatever its form, gets `404`.
+      schema:
+        type: string
+        format: uuid
+      example: 01a4c8ab-905b-7507-9474-d484610abf46
+
+  headers:
+    IdempotencyReplayed:
+      description: Present, and `true`, only when this is the stored answer to an earlier request with the same key.
+      required: false
+      schema:
+        type: string
+        enum: ['true']
+      example: 'true'
+    RetryAfterInUse:
+      description: Seconds to wait. Always `1`.
+      required: true
+      schema:
+        type: integer
+        format: int32
+        enum: [1]
+      example: 1
+    RetryAfterUnavailable:
+      description: Seconds to wait. `10` for `PSP_UNAVAILABLE`, which is how long a circuit breaker stays open, and `1` for `SERVICE_UNAVAILABLE`.
+      required: true
+      schema:
+        type: integer
+        format: int32
+        enum: [1, 10]
+      example: 10
+
+  responses:
+    KeyInUse:
+      description: The first request with this key is still running. The key is unchanged. Retry with the same key.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfterInUse'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            key_in_use:
+              summary: Same key, same payload, first request still running
+              value:
+                title: Conflict
+                status: 409
+                code: IDEMPOTENCY_KEY_IN_USE
+                detail: A request with this key is still running.
+    KeyReused:
+      description: This key already belongs to a different request. The key is unchanged, and nothing was sent to the PSP.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            key_reused:
+              summary: Same key, different payload or endpoint
+              value:
+                title: Unprocessable Content
+                status: 422
+                code: IDEMPOTENCY_KEY_REUSED
+                detail: This key was used for a different request.
+    PaymentNotFound:
+      description: There is no such payment.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            payment_not_found:
+              summary: Unknown payment
+              value:
+                title: Not Found
+                status: 404
+                code: PAYMENT_NOT_FOUND
+                detail: There is no payment with this ID.
+    ReadUnavailable:
+      description: We can't read the database right now.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfterUnavailable'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            service_unavailable:
+              $ref: '#/components/examples/ServiceUnavailable'
+
+  examples:
+    IdempotencyKeyMissing:
+      summary: No Idempotency-Key header, or an empty one
+      value:
+        title: Bad Request
+        status: 400
+        code: IDEMPOTENCY_KEY_MISSING
+        detail: The Idempotency-Key header is required.
+    IdempotencyKeyInvalid:
+      summary: The key is too long, repeated, or has characters outside visible ASCII
+      value:
+        title: Bad Request
+        status: 400
+        code: IDEMPOTENCY_KEY_INVALID
+        detail: Idempotency-Key must be 1 to 255 visible ASCII characters.
+    MalformedRequest:
+      summary: Not valid JSON, an unknown or missing field, or a wrong type such as 50.75 or "5000"
+      value:
+        title: Bad Request
+        status: 400
+        code: MALFORMED_REQUEST
+        detail: amount_minor must be an integer.
+    PanNotAllowed:
+      summary: The key or the token looks like a card number
+      value:
+        title: Bad Request
+        status: 400
+        code: PAN_NOT_ALLOWED
+        detail: A value looks like a card number. Send a token instead.
+    InvalidAmount:
+      summary: Zero, negative or above the maximum
+      value:
+        title: Bad Request
+        status: 400
+        code: INVALID_AMOUNT
+        detail: amount_minor must be between 1 and 999999999999.
+    PspUnavailable:
+      summary: No PSP can take the call, because it is down or at its limit
+      value:
+        title: Service Unavailable
+        status: 503
+        code: PSP_UNAVAILABLE
+        detail: No payment processor is available.
+    ServiceUnavailable:
+      summary: The database is not available
+      value:
+        title: Service Unavailable
+        status: 503
+        code: SERVICE_UNAVAILABLE
+        detail: The service is temporarily unavailable.
+
+  schemas:
+    AmountMinor:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 999999999999
+      description: |
+        An amount in minor units. The maximum keeps fee arithmetic inside 64 bits and the value exact in clients that store
+        numbers as doubles.
+      examples: [5000]
+    Currency:
+      type: string
+      pattern: ^[A-Z]{3}$
+      description: An ISO 4217 code in capitals.
+      examples: [USD]
+    Timestamp:
+      type: string
+      format: date-time
+      pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$
+      description: RFC 3339, in UTC, with exactly six decimals.
+      examples: ['2027-01-04T10:15:30.120000Z']
+    AttemptRef:
+      type: string
+      format: uuid
+      description: Our own reference for one call to the PSP. The PSP's records and settlement file carry it too.
+      examples: [01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10]
+    TxnId:
+      type: integer
+      format: int64
+      minimum: 1
+      description: The journal transaction. Present only once the money has moved.
+      examples: [9001]
+    DeclineReason:
+      type: string
+      enum: [PSP_DECLINED, NOT_SENT, NEVER_LANDED]
+      description: |
+        Present only when the status is `DECLINED`.
+
+        - `PSP_DECLINED`: the PSP said no.
+        - `NOT_SENT`: we never sent it.
+        - `NEVER_LANDED`: the outcome was unknown, and the PSP later confirmed that it has no record of it.
+      examples: [PSP_DECLINED]
+    PaymentStatus:
+      type: string
+      enum: [CREATED, UNKNOWN, CAPTURED, DECLINED, REFUNDED]
+      description: |
+        - `CREATED`: recorded, and the PSP call may be running.
+        - `UNKNOWN`: the card may have been charged. We are finding out.
+        - `CAPTURED`: charged. It may be partly refunded.
+        - `DECLINED`: not charged. Final.
+        - `REFUNDED`: refunded in full. Final.
+      examples: [CAPTURED]
+    RefundStatus:
+      type: string
+      enum: [CREATED, UNKNOWN, SUCCEEDED, DECLINED]
+      description: |
+        - `CREATED`: recorded, and the PSP call may be running.
+        - `UNKNOWN`: the refund may have happened. We are finding out.
+        - `SUCCEEDED`: refunded. Final.
+        - `DECLINED`: not refunded. Final.
+      examples: [SUCCEEDED]
+
+    PaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [merchant_id, amount_minor, currency, payment_token]
+      description: One checkout. The fields are listed in the order the request fingerprint uses.
+      properties:
+        merchant_id:
+          type: integer
+          format: int64
+          description: The merchant who is paid.
+          examples: [42]
+        amount_minor:
+          $ref: '#/components/schemas/AmountMinor'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        payment_token:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: |
+            An opaque token from the PSP's client SDK or a token vault. **Never a card number.** It is not stored or logged. The
+            card-number rule and the UUID exception of `Idempotency-Key` apply.
+          examples: [tok_ok]
+    RefundRequest:
+      type: object
+      additionalProperties: false
+      required: [amount_minor]
+      description: One refund.
+      properties:
+        amount_minor:
+          $ref: '#/components/schemas/AmountMinor'
+
+    Payment:
+      type: object
+      required:
+        - payment_id
+        - merchant_id
+        - status
+        - amount_minor
+        - currency
+        - refunded_minor
+        - attempt_ref
+        - version
+        - refunds
+        - created_at
+        - updated_at
+      description: A payment with its refunds.
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          description: The payment.
+          examples: [01a4c8ab-905b-7507-9474-d484610abf46]
+        merchant_id:
+          type: integer
+          format: int64
+          description: The merchant who is paid.
+          examples: [42]
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        decline_reason:
+          $ref: '#/components/schemas/DeclineReason'
+        amount_minor:
+          $ref: '#/components/schemas/AmountMinor'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        refunded_minor:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 999999999999
+          description: Refunded or reserved for refunds that are still running or `UNKNOWN`. Never above `amount_minor`.
+          examples: [0]
+        attempt_ref:
+          $ref: '#/components/schemas/AttemptRef'
+        txn_id:
+          $ref: '#/components/schemas/TxnId'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Starts at 1 and goes up by one with every committed change to the payment or one of its refunds, including the
+            reservation of a refund's amount. A higher version is newer.
+          examples: [2]
+        refunds:
+          type: array
+          description: Every refund, oldest first.
+          examples: [[]]
+          items:
+            $ref: '#/components/schemas/Refund'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    UnknownPayment:
+      type: object
+      required: [payment_id, merchant_id, status, amount_minor, currency, attempt_ref, created_at]
+      description: |
+        What we know for certain about a payment whose outcome is unknown. It has no `version` or `updated_at`: if the service
+        died before saving this answer, it is rebuilt later, and the replay must still be identical.
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          description: The payment. Read it to follow up.
+          examples: [01a4c8ab-905b-7507-9474-d484610abf46]
+        merchant_id:
+          type: integer
+          format: int64
+          description: The merchant who is paid.
+          examples: [42]
+        status:
+          type: string
+          enum: [UNKNOWN]
+          description: Always `UNKNOWN`.
+          examples: [UNKNOWN]
+        amount_minor:
+          $ref: '#/components/schemas/AmountMinor'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        attempt_ref:
+          $ref: '#/components/schemas/AttemptRef'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+
+    Refund:
+      type: object
+      required: [refund_id, payment_id, status, amount_minor, attempt_ref, created_at, updated_at]
+      description: One refund, in the payment's currency.
+      properties:
+        refund_id:
+          type: string
+          format: uuid
+          description: The refund.
+          examples: [01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08]
+        payment_id:
+          type: string
+          format: uuid
+          description: The payment it belongs to.
+          examples: [01a4c8ab-905b-7507-9474-d484610abf46]
+        status:
+          $ref: '#/components/schemas/RefundStatus'
+        decline_reason:
+          $ref: '#/components/schemas/DeclineReason'
+        amount_minor:
+          $ref: '#/components/schemas/AmountMinor'
+        attempt_ref:
+          $ref: '#/components/schemas/AttemptRef'
+        txn_id:
+          $ref: '#/components/schemas/TxnId'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    RefundResult:
+      description: A finished refund, and what is left to refund.
+      allOf:
+        - $ref: '#/components/schemas/Refund'
+        - type: object
+          required: [remaining_minor]
+          properties:
+            remaining_minor:
+              type: integer
+              format: int64
+              minimum: 0
+              maximum: 999999999999
+              description: What could still be refunded when this refund finished.
+              examples: [3000]
+    UnknownRefund:
+      type: object
+      required: [refund_id, payment_id, status, amount_minor, attempt_ref, created_at]
+      description: What we know for certain about a refund whose outcome is unknown. See `UnknownPayment`.
+      properties:
+        refund_id:
+          type: string
+          format: uuid
+          description: The refund.
+          examples: [01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08]
+        payment_id:
+          type: string
+          format: uuid
+          description: The payment it belongs to. Read it to follow up.
+          examples: [01a4c8ab-905b-7507-9474-d484610abf46]
+        status:
+          type: string
+          enum: [UNKNOWN]
+          description: Always `UNKNOWN`.
+          examples: [UNKNOWN]
+        amount_minor:
+          $ref: '#/components/schemas/AmountMinor'
+        attempt_ref:
+          $ref: '#/components/schemas/AttemptRef'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+
+    AccountEntries:
+      type: object
+      required: [account_id, merchant_id, type, currency, balance_minor, as_of_entry_id, entries]
+      description: One page of an account's entries, with its balance.
+      properties:
+        account_id:
+          type: integer
+          format: int64
+          description: The ledger account.
+          examples: [7]
+        merchant_id:
+          type: integer
+          format: int64
+          description: The merchant it belongs to.
+          examples: [42]
+        type:
+          type: string
+          enum: [PSP_CLEARING, MERCHANT_PAYABLE, FEE_REVENUE]
+          description: |
+            - `PSP_CLEARING`: what a PSP owes us. Normally above zero.
+            - `MERCHANT_PAYABLE`: what we owe the merchant. Normally below zero.
+            - `FEE_REVENUE`: fees we earned. Normally below zero.
+          examples: [PSP_CLEARING]
+        currency:
+          $ref: '#/components/schemas/Currency'
+        balance_minor:
+          type: integer
+          format: int64
+          description: |
+            The plain sum of `signed_minor` over all entries up to `as_of_entry_id`. Above zero is a debit balance, below zero a
+            credit balance.
+          examples: [3000]
+        as_of_entry_id:
+          type: integer
+          format: int64
+          minimum: 0
+          description: |
+            The highest entry in the balance, or `0` if there are none. An entry with a lower ID can still appear a moment later,
+            so don't use it to resume reading.
+          examples: [18004]
+        entries:
+          type: array
+          maxItems: 100
+          description: Newest first, which means by falling `entry_id`.
+          examples: [[]]
+          items:
+            $ref: '#/components/schemas/Entry'
+        next_before_entry_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Pass this as `before_entry_id` to get the next page. Left out on the last page.
+          examples: [18001]
+    Entry:
+      type: object
+      required: [entry_id, txn_id, kind, signed_minor, payment_id, attempt_ref, created_at]
+      description: One leg of a balanced journal transaction. It never changes.
+      properties:
+        entry_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The entry.
+          examples: [18001]
+        txn_id:
+          $ref: '#/components/schemas/TxnId'
+        kind:
+          type: string
+          enum: [CAPTURE, REFUND]
+          description: What the transaction records.
+          examples: [CAPTURE]
+        signed_minor:
+          type: integer
+          format: int64
+          not:
+            const: 0
+          description: Above zero is a debit, below zero a credit. Never zero.
+          examples: [5000]
+        payment_id:
+          type: string
+          format: uuid
+          description: The payment behind this entry.
+          examples: [01a4c8ab-905b-7507-9474-d484610abf46]
+        refund_id:
+          type: string
+          format: uuid
+          description: The refund behind this entry. Present only when `kind` is `REFUND`.
+          examples: [01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08]
+        attempt_ref:
+          $ref: '#/components/schemas/AttemptRef'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+
+    PaymentEvent:
+      type: object
+      required: [event_id, type, occurred_at, payment]
+      description: One change, with the payment as it was right after it.
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: The same on every delivery of this event.
+          examples: [01a4c8ac-0b3e-7f19-9d52-6c8e1a7b4f35]
+        type:
+          type: string
+          enum:
+            - payment.captured
+            - payment.declined
+            - payment.unknown
+            - payment.refunded
+            - refund.succeeded
+            - refund.declined
+            - refund.unknown
+          description: What changed, and to which state.
+          examples: [payment.captured]
+        occurred_at:
+          $ref: '#/components/schemas/Timestamp'
+        refund_id:
+          type: string
+          format: uuid
+          description: The refund that changed. Present only on `refund.*` events.
+          examples: [01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08]
+        payment:
+          $ref: '#/components/schemas/Payment'
+
+    ProblemCode:
+      type: string
+      enum:
+        - MALFORMED_REQUEST
+        - INVALID_AMOUNT
+        - UNSUPPORTED_CURRENCY
+        - UNKNOWN_MERCHANT
+        - PAN_NOT_ALLOWED
+        - IDEMPOTENCY_KEY_MISSING
+        - IDEMPOTENCY_KEY_INVALID
+        - REFUND_EXCEEDS_REMAINING
+        - PAYMENT_NOT_REFUNDABLE
+        - PAYMENT_NOT_FOUND
+        - ACCOUNT_NOT_FOUND
+        - IDEMPOTENCY_KEY_IN_USE
+        - IDEMPOTENCY_KEY_REUSED
+        - PSP_UNAVAILABLE
+        - SERVICE_UNAVAILABLE
+      description: Why the request was refused. The list is closed, and a code never changes its meaning.
+      examples: [IDEMPOTENCY_KEY_REUSED]
+    Problem:
+      type: object
+      required: [title, status, code]
+      description: |
+        An RFC 9457 problem. `type` is left out, which means `about:blank`, so `title` is the standard phrase for the status.
+        Decide by `code`.
+      properties:
+        title:
+          type: string
+          description: The standard phrase for the status.
+          examples: [Bad Request]
+        status:
+          type: integer
+          format: int32
+          enum: [400, 404, 409, 422, 503]
+          description: The same as the HTTP status.
+          examples: [400]
+        code:
+          $ref: '#/components/schemas/ProblemCode'
+        detail:
+          type: string
+          description: |
+            An explanation for people. The wording may change and may differ between the services. It never repeats a value from
+            the request.
+          examples: [The Idempotency-Key header is required.]
+        payment_id:
+          type: string
+          format: uuid
+          description: Only on a `503`, if the payment was already recorded.
+          examples: [01a4c8ab-905b-7507-9474-d484610abf46]
+        refund_id:
+          type: string
+          format: uuid
+          description: Only on a `503`, if the refund was already recorded.
+          examples: [01a4c8b0-1f20-7c4d-a2b6-3e9d7c5f1b08]

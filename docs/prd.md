@@ -60,7 +60,7 @@ The merchant sends `merchant_id`, `amount_minor` (an integer), `currency` (ISO-4
 | Same key, same payload, first request still running | `409` with `Retry-After: 1` | Unchanged |
 | Same key, same payload, first request finished | The stored answer, with `Idempotency-Replayed: true` | Unchanged |
 | Same key, different payload | `422` | Unchanged |
-| No key, malformed body, bad amount or currency | `400` | Not used |
+| No key, malformed body, unknown merchant, bad amount or currency | `400` | Not used |
 | This request sent nothing to the PSP, because it is down or we are shedding load | `503` with `Retry-After` | Not used up |
 
 "Same payload" is decided by a SHA-256 fingerprint of the request's meaning, so whitespace and field order don't
