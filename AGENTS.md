@@ -5,7 +5,7 @@ Rules for any coding agent, and any person, working in this repo. `CLAUDE.md` im
 **payment-runtime-lab** is one payment service built twice, in Go and in Spring-free Java 25, and compared under the same
 contract, database rules, failures and load.
 
-**Stage: `v1`. Status: documentation only.** Write no service code until the M1 plan is approved.
+**Stage: `v1`. Status: M1 approved.** Follow `docs/roadmap.md`; there is no service code on `main` yet.
 
 ## Read what your task needs
 
@@ -16,6 +16,7 @@ contract, database rules, failures and load.
 | Change the schema, refunds, webhooks or reconciliation | `docs/architecture.md` §6–§7 |
 | Change a timeout, limit, pool or the breaker | `docs/architecture.md` §8 |
 | Work on the stub, tests, metrics or benchmarks | `docs/architecture.md` §9–§10 |
+| Touch PCI boundaries, tokens or real PSP adapters | `docs/architecture.md` §2, §9, and `docs/adrs/` |
 | Add Kafka, a balance table, shards or a scheduler | `docs/architecture.md` §11. That is v2: stop and ask, unless the issue is in M5. |
 | Pick or plan a task | `docs/roadmap.md`, then the GitHub issue |
 | Ask "why not X?" | `docs/adrs/` |
@@ -43,6 +44,8 @@ conflict. Don't pick a side silently.
 12. **Never write a number you didn't measure** without calling it a target or an estimate. A measurement comes with its
     command, commit, host and date.
 13. **Never weaken a test to make it pass.** A failing invariant test is a finding.
+14. **Stay out of PCI card-data scope.** Never accept, store or log a PAN, expiry or CVV/SAD, and never persist or log
+    `payment_token`: hold it in memory for the single `charge` call only, and reject PAN-shaped digit strings with `400`.
 
 ## Verification commands
 

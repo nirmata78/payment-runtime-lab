@@ -11,7 +11,8 @@ makes the tests pass. The rules are in
 merges everything.
 
 **How far ahead we plan.** M1 is specified in full. M2 and M3 are shorter and get updated before they start. M4 and M5
-each begin with one planning task that creates the rest.
+each begin with one planning task after the M3 report; M6 adds real Stripe and Adyen test-mode adapters after M3; and
+M7 is an optional PCI token-vault learning step.
 
 ## M1 · Java service
 
@@ -136,7 +137,31 @@ Debezium and Kafka or Redpanda in place of the polled outbox, in both services.
 |---|---|---|---|
 | [M5-T1](https://github.com/nirmata78/payment-runtime-lab/issues/36) | Plan the Debezium and Kafka step | author | M3-T7 |
 
+## M6 · Real PSP adapters
+
+Stripe and Adyen test-mode adapters behind `ProcessorPort`, in both services, using non-PAN test tokens only.
+
+**Done when:** Both services charge, decline, refund and inquire against Stripe (`pm_card_*`), and charge, verify async
+HMAC webhooks and reconcile a Settlement Detail Report against Adyen (`merchantReference` = `attempt_ref`).
+
+| Task | What | Who | Depends on |
+|---|---|---|---|
+| [M6-T1](https://github.com/nirmata78/payment-runtime-lab/issues/37) | Stripe test-mode adapter (`PSP_PROVIDER=stripe`) | author | M3-T7 |
+| [M6-T2](https://github.com/nirmata78/payment-runtime-lab/issues/39) | Adyen test-mode adapter, inbound webhooks and settlement report (`PSP_PROVIDER=adyen`) | author | M6-T1 |
+
+## M7 · PCI token vault (optional)
+
+An isolated Cardholder Data Environment (CDE) token vault and detokenizing egress proxy, as a learning step, so a
+single PSP-agnostic `tok_vault_...` token can fail over between Stripe and Adyen without either payment service ever
+seeing a PAN or CVV.
+
+**Done when:** Neither payment service, database nor log receives CHD/SAD, CVV is purged immediately post-authorisation,
+and a vault-tokenized payment can be routed through either real PSP test-mode path.
+
+| Task | What | Who | Depends on |
+|---|---|---|---|
+| [M7-T1](https://github.com/nirmata78/payment-runtime-lab/issues/40) | Plan and build an isolated PCI token vault and detokenizing proxy | author | M6-T2 |
+
 ## Later, optional
 
-- [X-1](https://github.com/nirmata78/payment-runtime-lab/issues/37) · Stripe test-mode adapter, after M2. No acceptance criterion depends on it.
 - A Spring Boot build of the same contract, after M3. It needs its own ADR.

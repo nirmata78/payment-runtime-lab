@@ -6,7 +6,7 @@ things go wrong? And what does the choice of runtime really cost?
 
 📖 **Docs site:** <https://nirmata78.github.io/payment-runtime-lab/>
 
-> **Status: documentation only.** There is no service code yet. Every performance figure in this repo is a target or an
+> **Status: M1 approved, no service code merged yet.** Every performance figure in this repo is a target or an
 > estimate until the M3 report.
 
 ## What it does
@@ -71,6 +71,7 @@ payment-runtime-lab/
 ├── docs/                    published at nirmata78.github.io/payment-runtime-lab
 │   ├── prd.md               what we build and why: promises, API behaviour, targets
 │   ├── architecture.md      how: checkout path, data model, limits, benchmarks, v1 → v2
+│   ├── roadmap.md           milestones, tasks and their order
 │   └── adrs/                decisions, with the options we rejected
 ├── AGENTS.md                rules and commands for contributors, human or AI
 ├── CLAUDE.md                imports AGENTS.md
@@ -121,14 +122,16 @@ The Go service listens on 8081 and the Java service on 8082.
 | **M3** | Complete failure matrix, load tests, Go and Java comparison report |
 | **M4** | One service on GCP with Terraform, private and on demand |
 | **M5** | Debezium and Kafka instead of the polled outbox, as a learning step |
+| **M6** | Stripe and Adyen test-mode adapters behind `ProcessorPort` |
+| **M7** | *(Optional)* Isolated PCI token vault and detokenizing proxy, as a learning step |
 
 Tasks and their order are in the [roadmap](docs/roadmap.md).
 
 ## Decisions
 
 - [ADR-0001](docs/adrs/ADR-0001-dual-runtime-go-vs-revolut-style-java.md): why build it twice, and which measurements decide
-- [ADR-0002](docs/adrs/ADR-0002-deterministic-psp-stub-and-stripe-adapter.md): why a stub comes first, and Stripe test mode
-  is only a smoke check
+- [ADR-0002](docs/adrs/ADR-0002-deterministic-psp-stub-and-stripe-adapter.md): why a stub comes first, followed by
+  Stripe and Adyen test-mode adapters in M6
 - [ADR-0003](docs/adrs/ADR-0003-skip-locked-outbox-and-v2-cdc-trigger.md): why v1 polls its outbox, and what would justify
   Kafka
 

@@ -49,7 +49,8 @@ FR numbers follow SD-44, so the two documents can be read side by side.
 ### FR1 · Pay: `POST /v1/payments`
 
 The merchant sends `merchant_id`, `amount_minor` (an integer), `currency` (ISO-4217) and an opaque
-`payment_token`. The `Idempotency-Key` header is required. The answer comes back in the same request.
+`payment_token` (a non-sensitive surrogate token from upstream tokenization, never a raw card number). The
+`Idempotency-Key` header is required. The answer comes back in the same request.
 
 | Situation | Answer | What happens to the key |
 |---|---|---|
@@ -74,7 +75,8 @@ only honest answer, and it tells the merchant to wait instead of paying again.
 
 Accepted when:
 
-- **FR1-AC1** A fractional, string, zero or negative amount gets `400`, and the PSP is not called.
+- **FR1-AC1** A fractional, string, zero or negative amount, or a PAN-shaped `payment_token`, gets `400`, and the PSP is
+  not called.
 - **FR1-AC2** 20 simultaneous requests with one key cause exactly one charge. The other 19 get `409` or a replay.
 - **FR1-AC3** A key reused with another amount gets `422`, and the PSP is not called.
 - **FR1-AC4** The PSP captures and never answers: the client gets `202` in time, the payment later becomes
@@ -84,7 +86,8 @@ Accepted when:
 - **FR1-AC6** A replay has the same status and body as the first answer, plus the replay header.
 
 **Errors.** Every `400`, `404`, `409`, `422` and `503` has an RFC 9457 `application/problem+json` body with a stable
-`code`, for example `IDEMPOTENCY_KEY_REUSED`. A `402` is a payment result, so it returns the declined payment instead.
+`code`, for example `IDEMPOTENCY_KEY_REUSED` or `PAN_NOT_ALLOWED`. A `402` is a payment result, so it returns the
+declined payment instead.
 
 ### FR2 · Adjust: `POST /v1/payments/{id}/refunds`
 
@@ -165,7 +168,9 @@ These are targets. Nothing here is measured until the M3 report.
 
 ## 5. Non-goals
 
-- **Raw card numbers.** Opaque tokens only, so the project stays out of PCI card-data scope.
+- **Cardholder data (PCI DSS CDE scope).** The payment services never accept, store or log raw card numbers (PAN),
+  expiry dates or sensitive authentication data (CVV/CVC, PIN, track or 3DS secrets). Card capture and tokenization live
+  upstream in PSP client SDKs or an isolated token vault (explored separately as an optional learning milestone, M7).
 - **Currency conversion.** Every payment stays in one currency.
 - **Spring Framework, Hibernate or JPA.** The Java build exists to show what Java costs without them.
 - **Parts of SD-44 left out of v1:** separate authorise, capture and void; chargebacks; the finance endpoint
