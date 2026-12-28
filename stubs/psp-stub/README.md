@@ -83,7 +83,7 @@ The answer has the same form as for a charge, and comes at once.
 curl 'http://127.0.0.1:8091/admin/charges?payment_id=01a4c8ab-905b-7507-9474-d484610abf46'
 # {"charges":[{"reference":"PR-…","attempt_ref":"01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10",
 #   "payment_id":"01a4c8ab-905b-7507-9474-d484610abf46","amount_minor":5000,"currency":"USD",
-#   "charged_at":"2026-12-28T21:18:49.330656Z"}]}
+#   "charged_at":"2026-12-28T21:34:47.31887918Z"}]}
 ```
 
 The payment token is never stored or logged.
