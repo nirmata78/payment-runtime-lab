@@ -6,8 +6,8 @@ things go wrong? And what does the choice of runtime really cost?
 
 📖 **Docs site:** <https://nirmata78.github.io/payment-runtime-lab/>
 
-> **Status: M1 in progress. The API contract is written; no service code is merged yet.** Every performance figure in this repo is a target or an
-> estimate until the M3 report.
+> **Status: M1 in progress. The API contract is written; no service code is merged yet.** Every
+> performance figure in this repo is a target or an estimate until the M3 report.
 
 ## What it does
 
