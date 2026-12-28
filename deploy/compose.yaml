@@ -1,0 +1,35 @@
+# The database for development, tests and benchmarks. `make up` starts it, `make down` deletes it.
+# For a second copy, in another worktree or when 5432 is taken:
+#   COMPOSE_PROJECT_NAME=lab-2 POSTGRES_PORT=5433 make up
+# Give `make down` the same COMPOSE_PROJECT_NAME, or it deletes the first copy.
+name: payment-runtime-lab
+
+services:
+  postgres:
+    # Pinned by digest, because Docker Hub rebuilds a version tag when its base image changes.
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      # Keep this on 127.0.0.1: every password is in this repo.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - postgres-data:/var/lib/postgresql
+    # Its own limits, so that it never competes with the service under test. Starting values, not measured.
+    cpus: 2
+    mem_limit: 1g
+    healthcheck:
+      # Over TCP: until init.sql has finished, the server listens on its Unix socket only.
+      # As both roles: if init.sql fails, the next start skips it and comes up without them.
+      test: >-
+        psql -h 127.0.0.1 -U ledger_java_app -d ledger_java -c 'SELECT 1' &&
+        psql -h 127.0.0.1 -U ledger_go_app -d ledger_go -c 'SELECT 1'
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  postgres-data:

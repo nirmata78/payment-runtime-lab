@@ -2,11 +2,18 @@
 VENV := .venv-docs
 VACUUM_VERSION := v0.44.0
 VACUUM := bin/vacuum-$(VACUUM_VERSION)
+COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help verify-contract verify-docs docs-serve
+.PHONY: help up down verify-contract verify-docs docs-serve
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
+
+up: ## Start PostgreSQL and wait until it is healthy
+	$(COMPOSE) up --detach --wait
+
+down: ## Stop PostgreSQL and delete its data
+	$(COMPOSE) down --volumes
 
 $(VACUUM):
 	GOBIN=$(CURDIR)/bin go install github.com/daveshanley/vacuum@$(VACUUM_VERSION)

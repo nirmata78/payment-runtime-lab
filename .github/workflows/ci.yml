@@ -63,6 +63,21 @@ jobs:
       - name: Lint the OpenAPI contract
         run: make verify-contract
 
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start PostgreSQL and wait until it is healthy
+        run: make up
+      - name: Check that both application roles connect, and can't create or drop a table
+        run: deploy/postgres/check.sh
+      - name: Show the log
+        if: failure()
+        run: docker compose -f deploy/compose.yaml logs
+      - name: Stop PostgreSQL and delete its data
+        run: make down
+
   deploy-docs:
     needs: docs
     if: github.ref == 'refs/heads/main'
