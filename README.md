@@ -90,35 +90,39 @@ The folders from `api/` down are empty for now.
 
 **Today** only the docs build: `make docs-serve` shows them at <http://127.0.0.1:8000>. Read [`docs/prd.md`](docs/prd.md), then [`docs/architecture.md`](docs/architecture.md).
 
-**From M1**, these commands are the plan. You will need Docker, `make`, Go 1.27, `sqlc` and `goose`. M2 adds JDK 25, and
-M3 adds k6.
+**From M1**, these commands are the plan. You will need Docker, `make`, JDK 25, and Go 1.27
+for the PSP stub and the end-to-end suite. M2 adds `sqlc` and `goose`, and M3 adds k6.
 
 ```bash
 docker compose -f deploy/compose.yaml up -d    # PostgreSQL, both PSP stubs, the services
 
-curl -i http://localhost:8081/v1/payments \
+curl -i http://localhost:8082/v1/payments \
   -H 'Idempotency-Key: demo-1' -H 'Content-Type: application/json' \
   -d '{"merchant_id": 42, "amount_minor": 5000, "currency": "USD", "payment_token": "tok_silent_capture"}'
 # 202 UNKNOWN: the stub charged the card and never answered. Ask again in a minute:
-curl http://localhost:8081/v1/payments/<payment_id>    # CAPTURED, charged once
+curl http://localhost:8082/v1/payments/<payment_id>    # CAPTURED, charged once
 ```
 
 The Go service listens on 8081 and the Java service on 8082.
 
 | Command | What it does | Arrives in |
 |---|---|---|
-| `make verify-go` | Check the Go service | M1 |
-| `make verify-java` | Check the Java service | M2 |
-| `make test-e2e TARGET=go` | Run the shared suite against one service | M1 |
+| `make verify-java` | Check the Java service | M1 |
+| `make verify-go` | Check the Go service | M2 |
+| `make test-e2e TARGET=java` | Run the shared suite against one service | M1 |
 | `make bench-compare` | Run every load profile on both and write the report | M3 |
 
 ## Milestones
 
 | | Delivers |
 |---|---|
-| **M1** | OpenAPI contract, PSP stub, Go service |
-| **M2** | Java 25 service, passing the same suite |
+| **M1** | OpenAPI contract, PSP stub, Java 25 service |
+| **M2** | Go service, passing the same suite |
 | **M3** | Complete failure matrix, load tests, Go and Java comparison report |
+| **M4** | One service on GCP with Terraform, private and on demand |
+| **M5** | Debezium and Kafka instead of the polled outbox, as a learning step |
+
+Tasks and their order are in the [roadmap](docs/roadmap.md).
 
 ## Decisions
 

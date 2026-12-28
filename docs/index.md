@@ -12,5 +12,6 @@ runtime really costs.
 | [Product requirements](prd.md) | What we build and why: promises, API behaviour, targets |
 | [Architecture](architecture.md) | How: checkout path, data model, limits, tests, benchmarks |
 | [Decisions](adrs/index.md) | Why it is built this way, and what we rejected |
+| [Roadmap](roadmap.md) | Milestones, tasks and their order |
 
 Source, issues and milestones: [nirmata78/payment-runtime-lab](https://github.com/nirmata78/payment-runtime-lab).

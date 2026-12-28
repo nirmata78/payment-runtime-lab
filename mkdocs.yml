@@ -37,6 +37,7 @@ nav:
   - Home: index.md
   - Product requirements: prd.md
   - Architecture: architecture.md
+  - Roadmap: roadmap.md
   - Decisions:
       - adrs/index.md
       - 0001 Two runtimes: adrs/ADR-0001-dual-runtime-go-vs-revolut-style-java.md

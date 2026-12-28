@@ -1,6 +1,6 @@
 # ADR-0002: A fault-injecting PSP stub for all tests, Stripe test mode for a smoke check
 
-**Status:** Proposed; accepted when M1 is approved · **Date:** 2026-12-25
+**Status:** Accepted 2026-12-28 · **Date:** 2026-12-25
 
 ## Context
 
@@ -22,7 +22,8 @@ lower than in production. It recommends a configurable mock that simulates reali
 4. **Both services call it through one `ProcessorPort`:** `charge`, `refund`, `inquire`, `fetch_settlement`. An adapter's
    main job is to sort each answer into success, `DECLINED`, `NOT_SENT` or `AMBIGUOUS`.
 5. **`PSP_PROVIDER=stripe` selects a Stripe test-mode adapter.** It is run by hand to check that our port fits a real
-   API. It is never used in CI, the end-to-end suite or load tests, and it needs a test key from the environment.
+   API. It is never used in CI, the end-to-end suite or load tests, and it needs a test key from the environment. It is
+   optional and comes after M3, because no acceptance criterion depends on it.
 
 The full list of behaviours is in [architecture §9](../architecture.md#9-psp-stub).
 

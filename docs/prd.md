@@ -3,7 +3,7 @@
 > What we build and why. How it is built is in [`architecture.md`](architecture.md). Why it is built that way
 > is in [`adrs/`](adrs/index.md).
 
-**Status:** draft, waiting for M1 approval · **Updated:** 2026-12-25
+**Status:** accepted · **Updated:** 2026-12-28
 
 ## 1. What this is
 
@@ -65,7 +65,8 @@ The merchant sends `merchant_id`, `amount_minor` (an integer), `currency` (ISO-4
 "Same payload" is decided by a SHA-256 fingerprint of the request's meaning, so whitespace and field order don't
 matter.
 
-**A retry must use the same key.** That is safe after any answer. A new key is a new checkout, and can charge again.
+**A retry must use the same key.** That is safe after any answer, for 7 days. After that the key is forgotten, and
+using it again is a new checkout that can charge again, just like a new key.
 
 **Why `202 UNKNOWN` exists.** A timeout does not say whether the customer was charged. Calling it a failure invites
 a retry and a second charge. Calling it a success ships goods nobody paid for. Saying "we don't know yet" is the
@@ -82,6 +83,9 @@ Accepted when:
   one charge.
 - **FR1-AC6** A replay has the same status and body as the first answer, plus the replay header.
 
+**Errors.** Every `400`, `404`, `409`, `422` and `503` has an RFC 9457 `application/problem+json` body with a stable
+`code`, for example `IDEMPOTENCY_KEY_REUSED`. A `402` is a payment result, so it returns the declined payment instead.
+
 ### FR2 · Adjust: `POST /v1/payments/{id}/refunds`
 
 A merchant refunds all or part of a captured payment. A refund has its own `Idempotency-Key` and follows the same
@@ -91,7 +95,8 @@ key rules and the same `402`, `202` and `503` answers as FR1.
   the captured amount.
 - A refund adds a new balanced journal transaction. The original capture is never touched.
 - A successful refund returns `201` with `refund_id`, `txn_id` and `remaining_minor`.
-- A refund above the remaining amount, or on a payment that isn't captured, gets `400`.
+- A refund above the remaining amount gets `400` with code `REFUND_EXCEEDS_REMAINING`. A refund on a payment that isn't
+  captured gets `400` with code `PAYMENT_NOT_REFUNDABLE`.
 
 Accepted when:
 
@@ -168,21 +173,21 @@ These are targets. Nothing here is measured until the M3 report.
 - **Merchant sign-up, fraud scoring, payouts.**
 - **Production use.** This is a lab, and it describes no company's real system.
 
-## 6. Assumptions to confirm
+## 6. Assumptions
 
-The brief left these open. Each one has a default so that both builds behave the same. Correct any that are wrong.
+The brief left these open. The author confirmed all nine on 2026-12-28. Changing one means changing both builds.
 
 | # | Assumption | Why it matters |
 |---|---|---|
 | A1 | A replay returns the first answer, even if that was `202` and the payment has since been captured. The current state comes from `GET`. | Replays stay predictable |
-| A2 | Keys are kept for 7 days, as in SD-44. After that a key can be used again. | Storage stays bounded |
+| A2 | Keys are kept for 7 days, as in SD-44. After that a key can be used again, and can charge again. | Storage stays bounded. The settlement window, 3 days, fits inside it. |
 | A3 | Merchants, accounts, fee rates and webhook secrets are seeded test data. | No sign-up API to build |
-| A4 | Callers are not authenticated in v1. `merchant_id` comes from the request, as in SD-44. | Never expose the lab to the internet |
+| A4 | Callers are not authenticated in v1. `merchant_id` comes from the request, as in SD-44. Any deployment is private, and Google IAM decides who may call it. | Never expose the lab to the internet |
 | A5 | The platform fee is a per-merchant rate, rounded down to the minor unit. It is not returned on a refund. | Both builds must post the same entries |
 | A6 | Settlement amounts are gross. PSP fees are not modelled. | `AMOUNT_DIFF` means the gross amounts differ |
 | A7 | "Not found" from the PSP is final only 30 s after we sent the call. | A slow request can still land after our timeout |
 | A8 | The design rate is 250 payments per second per service, which is what one SD-44 pod sends to one bank. | Every pool and limit is sized from it; M3 checks it |
-| A9 | `409` and `422` are used only for idempotency. Refund rule violations are `400`. | Clients can act on the status code alone |
+| A9 | `409` and `422` are used only for idempotency. Refund rule violations are `400` with their own `code`. | A `409` or `422` always means the key; the `code` tells refusals apart |
 
 ## 7. v1 is done when
 

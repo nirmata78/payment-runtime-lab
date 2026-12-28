@@ -2,7 +2,7 @@
 title: payment-runtime-lab architecture
 active_implementation_stage: v1
 documented_stages: [v1, v2]
-updated: 2026-12-25
+updated: 2026-12-28
 ---
 
 # payment-runtime-lab · Architecture
@@ -43,12 +43,12 @@ the [README](https://github.com/nirmata78/payment-runtime-lab#architecture).
 | Path | What it holds | From |
 |---|---|---|
 | `api/v1/openapi.yaml` | The one API contract, OpenAPI 3.1. Changed first, before either service. | M1 |
-| `services/payment-go/` | Go: `net/http`, `pgx/v5`, `sqlc`, `goose`, `context.WithTimeout`, hand-written wiring, Prometheus client | M1 |
-| `services/payment-java/` | Java 25: Javalin 7 on Jetty 12 with virtual threads, jOOQ, HikariCP, Flyway, Jackson, hand-written constructor wiring, generational ZGC, Micrometer | M2 |
+| `services/payment-go/` | Go: `net/http`, `pgx/v5`, `sqlc`, `goose`, `context.WithTimeout`, hand-written wiring, Prometheus client | M2 |
+| `services/payment-java/` | Java 25: Javalin 7 on Jetty 12 with virtual threads, jOOQ, HikariCP, Flyway, Jackson, hand-written constructor wiring, generational ZGC, Micrometer | M1 |
 | `stubs/psp-stub/` | The fault-injecting PSP, in Go | M1 |
 | `tests/e2e/` | One black-box suite, run unchanged against either service | M1, complete in M3 |
 | `benchmarks/k6/` | One set of load profiles, run unchanged against either service | M3 |
-| `deploy/` | Docker Compose file, container limits, database set-up | M1 |
+| `deploy/` | Docker Compose file, container limits, database set-up; Terraform for GCP | M1, Terraform in M4 |
 
 The services share the contract, the database rules, the limits and the metric names. They share **no code**, and each
 owns its migrations.
@@ -352,7 +352,7 @@ The stub also serves a settlement export for each day, as a CSV file. It keeps i
 refund. That record, not our database, is the referee for `[S1-no-double-charge]`.
 
 `PSP_PROVIDER=stripe` swaps in a Stripe test-mode adapter behind the same `ProcessorPort`. It is for a manual smoke
-test only, never for the end-to-end suite or load tests.
+test only, never for the end-to-end suite or load tests. It is optional, after M3.
 
 ## 10. Tests, metrics, benchmarks
 
@@ -411,6 +411,8 @@ gives a check from outside: its PSP delay is fixed, so the client's latency minu
   plans 2,000 for one primary. M3 replaces both with values measured on a named host. The 200 ms, 10 % and 5 s limits
   are proposals.
 - At two commits per payment, 1,200 commits/s is about 600 payments per second.
+- M5 builds the events row as a learning step, whether or not its trigger is met. See
+  [ADR-0003](adrs/ADR-0003-skip-locked-outbox-and-v2-cdc-trigger.md#amendment-2026-12-28).
 - A v2 step is built in both services or in neither. Otherwise the comparison stops being fair.
 - `merchant_id` is already on every row that would move to a shard, so v1 doesn't block that step.
 
@@ -476,7 +478,7 @@ a result." **payment-runtime-lab is that experiment,** run on a small but comple
 **How evidence flows back**
 
 1. payment-runtime-lab links to SD-44 here and in the README. That is in place.
-2. SD-44 links back. Its Markdown is generated, so the change goes in
+2. SD-44 links back. This is still to do, in M3-T8. Its Markdown is generated, so the change goes in
    `video/src/gen.py`, in the `lab` note the generator already supports, followed by the `markdown` stage of
    `ref_solution.py`:
 
