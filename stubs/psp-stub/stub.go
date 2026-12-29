@@ -31,27 +31,34 @@ func newStub(cfg config) http.Handler {
 	mux.HandleFunc("GET /v1/attempts/{attempt_ref}", s.unlessDown(s.inquire))
 	mux.HandleFunc("GET /v1/settlements/{date}", s.unlessDown(s.settlement))
 	// What a test calls. This works in every mode.
-	mux.HandleFunc("GET /admin/charges", s.listCharges)
-	mux.HandleFunc("GET /admin/refunds", s.listRefunds)
-	mux.HandleFunc("PUT /admin/mode", s.setMode)
-	mux.HandleFunc("POST /admin/settlement-faults", s.addFault)
+	mux.HandleFunc("GET /admin/charges", s.withRecord(s.listCharges))
+	mux.HandleFunc("GET /admin/refunds", s.withRecord(s.listRefunds))
+	mux.HandleFunc("PUT /admin/mode", s.withRecord(s.setMode))
+	mux.HandleFunc("POST /admin/settlement-faults", s.withRecord(s.addFault))
 	mux.HandleFunc("POST /admin/reset", s.reset)
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	return mux
 }
 
-// unlessDown answers 503 in outage mode, before it reads the request. Otherwise it passes the record on. A
-// request keeps the record that was there when it came in. After a reset, a late capture therefore lands in
-// the old record and can't turn up in the next test.
-func (s *stub) unlessDown(handle func(http.ResponseWriter, *http.Request, *record)) http.HandlerFunc {
+// withRecord passes on the record that is there when a request comes in. The request keeps it. After a reset,
+// a late capture therefore lands in the old record and can't turn up in the next test.
+func (s *stub) withRecord(handle func(http.ResponseWriter, *http.Request, *record)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		record := s.record.Load()
-		if record.inMode(modeOutage) {
+		handle(w, r, s.record.Load())
+	}
+}
+
+// unlessDown answers 503 in outage mode, before it reads the request. Otherwise it passes on the mode too. The
+// request keeps that as well: a new mode is only for the requests that come in after it.
+func (s *stub) unlessDown(handle func(http.ResponseWriter, *http.Request, *record, mode)) http.HandlerFunc {
+	return s.withRecord(func(w http.ResponseWriter, r *http.Request, record *record) {
+		mode := record.currentMode()
+		if mode == modeOutage {
 			reply(w, http.StatusServiceUnavailable, refusal{Code: "unavailable", Detail: "the PSP is down and did not process this request"})
 			return
 		}
-		handle(w, r, record)
-	}
+		handle(w, r, record, mode)
+	})
 }
 
 // tokens are the payment tokens of architecture §9. charge has a case for each of them.
@@ -66,13 +73,13 @@ type chargeRequest struct {
 
 // charge does what the payment token says. Like a real PSP, it finishes what it started: if the caller
 // hangs up, the card is charged all the same.
-func (s *stub) charge(w http.ResponseWriter, r *http.Request, record *record) {
+func (s *stub) charge(w http.ResponseWriter, r *http.Request, record *record, mode mode) {
 	var req chargeRequest
 	if !read(w, r, &req, "attempt_ref, payment_id, amount_minor, currency and payment_token") {
 		return
 	}
 	order, token := req.order, req.PaymentToken
-	if record.inMode(modeSilent) {
+	if mode == modeSilent {
 		token = "tok_silent_capture"
 	}
 
@@ -103,12 +110,12 @@ func (s *stub) charge(w http.ResponseWriter, r *http.Request, record *record) {
 }
 
 // refund has no token, so it fails only in a mode. It finishes what it started, like charge.
-func (s *stub) refund(w http.ResponseWriter, r *http.Request, record *record) {
+func (s *stub) refund(w http.ResponseWriter, r *http.Request, record *record, mode mode) {
 	var o order
 	if !read(w, r, &o, "attempt_ref, payment_id, amount_minor and currency") {
 		return
 	}
-	if record.inMode(modeSilent) {
+	if mode == modeSilent {
 		record.refund(o)
 		s.staySilent(r.Context()) // doesn't return
 	}
@@ -147,7 +154,7 @@ func (s *stub) trickle(w http.ResponseWriter, a answer) {
 	}
 }
 
-func (s *stub) inquire(w http.ResponseWriter, r *http.Request, record *record) {
+func (s *stub) inquire(w http.ResponseWriter, r *http.Request, record *record, _ mode) {
 	attemptRef := r.PathValue("attempt_ref")
 	if !isUUID(attemptRef) {
 		refuse(w, "attempt_ref must be a UUID")
@@ -160,9 +167,9 @@ type chargeList struct {
 	Charges []charge `json:"charges"`
 }
 
-func (s *stub) listCharges(w http.ResponseWriter, r *http.Request) {
+func (s *stub) listCharges(w http.ResponseWriter, r *http.Request, record *record) {
 	if attemptRef, paymentID, ok := filters(w, r); ok {
-		charges, _ := s.record.Load().find(attemptRef, paymentID)
+		charges, _ := record.find(attemptRef, paymentID)
 		reply(w, http.StatusOK, chargeList{charges})
 	}
 }
@@ -171,9 +178,9 @@ type refundList struct {
 	Refunds []refund `json:"refunds"`
 }
 
-func (s *stub) listRefunds(w http.ResponseWriter, r *http.Request) {
+func (s *stub) listRefunds(w http.ResponseWriter, r *http.Request, record *record) {
 	if attemptRef, paymentID, ok := filters(w, r); ok {
-		_, refunds := s.record.Load().find(attemptRef, paymentID)
+		_, refunds := record.find(attemptRef, paymentID)
 		reply(w, http.StatusOK, refundList{refunds})
 	}
 }
@@ -205,12 +212,12 @@ func (r modeRequest) validate() error {
 	return errors.New("mode must be normal, outage or silent")
 }
 
-func (s *stub) setMode(w http.ResponseWriter, r *http.Request) {
+func (s *stub) setMode(w http.ResponseWriter, r *http.Request, record *record) {
 	var req modeRequest
 	if !read(w, r, &req, "mode") {
 		return
 	}
-	s.record.Load().setMode(req.Mode)
+	record.setMode(req.Mode)
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -156,8 +156,8 @@ func (r *record) setMode(m mode) {
 	r.mode = m
 }
 
-func (r *record) inMode(m mode) bool {
+func (r *record) currentMode() mode {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.mode == m
+	return r.mode
 }

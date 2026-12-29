@@ -89,7 +89,7 @@ func (r *record) settlement(date string, write func(line)) {
 	}
 }
 
-func (s *stub) settlement(w http.ResponseWriter, r *http.Request, record *record) {
+func (s *stub) settlement(w http.ResponseWriter, r *http.Request, record *record, _ mode) {
 	date := r.PathValue("date")
 	if _, err := time.Parse(time.DateOnly, date); err != nil {
 		refuse(w, "the date must look like 2026-12-25")
@@ -122,12 +122,12 @@ func (r faultRequest) validate() error {
 	return nil
 }
 
-func (s *stub) addFault(w http.ResponseWriter, r *http.Request) {
+func (s *stub) addFault(w http.ResponseWriter, r *http.Request, record *record) {
 	var req faultRequest
 	if !read(w, r, &req, "fault and attempt_ref") {
 		return
 	}
-	if err := s.record.Load().addFault(req.Fault, req.AttemptRef); err != nil {
+	if err := record.addFault(req.Fault, req.AttemptRef); err != nil {
 		refuse(w, err.Error())
 		return
 	}

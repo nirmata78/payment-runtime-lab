@@ -206,7 +206,7 @@ func TestModes(t *testing.T) {
 			if _, err := psp.charge(t.Context(), late, "tok_late_capture"); !errors.Is(err, io.EOF) {
 				t.Fatalf("error = %v, want a dropped connection", err)
 			}
-			psp.set("PUT", "/admin/mode", `{"mode":"outage"}`)
+			psp.mode("outage")
 
 			refused := []order{refundOf(paid, 2000)}
 			requests := [][3]string{
@@ -234,7 +234,7 @@ func TestModes(t *testing.T) {
 			if charges, refunds := psp.charges(""), psp.refunds(""); len(charges) != 2 || len(refunds) != 0 {
 				t.Errorf("record = %+v and %+v, want only the two charges from before", charges, refunds)
 			}
-			psp.set("PUT", "/admin/mode", `{"mode":"normal"}`)
+			psp.mode("normal")
 			psp.expect(late, lateSent, []time.Duration{20 * time.Second}, "captured") // accepted before, so it lands
 			for _, o := range refused {
 				if got := psp.inquire(o.AttemptRef); got.Code != "not_found" {
@@ -249,7 +249,7 @@ func TestModes(t *testing.T) {
 		t.Run("silent "+want.token, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				psp, o := newPSP(t), newOrder()
-				psp.set("PUT", "/admin/mode", `{"mode":"silent"}`)
+				psp.mode("silent")
 				sent := time.Now()
 				if _, err := psp.charge(t.Context(), o, want.token); !errors.Is(err, io.EOF) {
 					t.Errorf("error = %v, want a dropped connection", err)
@@ -267,7 +267,7 @@ func TestModes(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			psp, paid := newPSP(t), newOrder()
 			psp.capture(paid)
-			psp.set("PUT", "/admin/mode", `{"mode":"silent"}`)
+			psp.mode("silent")
 			back, sent := refundOf(paid, 2000), time.Now()
 			if _, err := psp.refund(t.Context(), back); !errors.Is(err, io.EOF) {
 				t.Errorf("error = %v, want a dropped connection", err)
@@ -388,7 +388,7 @@ func TestReset(t *testing.T) {
 		}
 		psp.fault("omit", charged.AttemptRef)
 		psp.fault("invent", uuid.NewV7().String())
-		psp.set("PUT", "/admin/mode", `{"mode":"silent"}`)
+		psp.mode("silent")
 
 		psp.set("POST", "/admin/reset", "")
 
@@ -405,31 +405,60 @@ func TestReset(t *testing.T) {
 	})
 }
 
-// A request belongs to the record that was there when it came in, even if its body is slow.
-func TestResetDuringARequest(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		psp, o := newPSP(t), newOrder()
-		body, sender := io.Pipe()
-		var caller sync.WaitGroup
-		caller.Go(func() {
-			resp, err := psp.client.Post("http://psp/v1/charges", "application/json", body)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				t.Errorf("status = %d, want 200", resp.StatusCode)
-			}
+// A request belongs to the moment when it came in, even if its body takes longer. So one that a reset
+// overtakes can't reach into the next test.
+func TestResetOvertakesASlowRequest(t *testing.T) {
+	for _, slow := range []struct {
+		method, path, body string
+		status             int
+	}{
+		{"POST", "/v1/charges", validBody, http.StatusOK},
+		{"PUT", "/admin/mode", `{"mode":"silent"}`, http.StatusNoContent},
+		{"POST", "/admin/settlement-faults", `{"fault":"invent","attempt_ref":"01a4c8ab-905c-7a11-8c3e-5b7f0e2d9a10"}`, http.StatusNoContent},
+	} {
+		t.Run(slow.path, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				psp := newPSP(t)
+				status, err := psp.slowly(slow.method, slow.path, slow.body, func() { psp.set("POST", "/admin/reset", "") })
+				if status != slow.status || err != nil {
+					t.Errorf("status %d, error %v; want %d", status, err, slow.status)
+				}
+				if charges, file := psp.charges(""), psp.export("2000-01-01"); len(charges)+len(file) != 0 {
+					t.Errorf("record = %+v, settlement = %q; want nothing", charges, file)
+				}
+				psp.capture(newOrder()) // answered, so the mode is still the normal one
+			})
 		})
-		synctest.Wait() // now the stub has the headers and waits for the body
+	}
+}
 
-		psp.set("POST", "/admin/reset", "")
-		_, _ = io.WriteString(sender, toJSON(t, chargeRequest{o, "tok_ok"}))
-		sender.Close()
-		caller.Wait()
-		psp.expect(o, time.Now(), nil, "not_found")
-	})
+// The mode of that moment counts too.
+func TestNewModeOvertakesASlowRequest(t *testing.T) {
+	for _, mode := range []struct{ before, after string }{
+		{"normal", "silent"}, {"normal", "outage"}, {"silent", "normal"}, {"silent", "outage"},
+	} {
+		t.Run(mode.before+", then "+mode.after, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				psp, paid := newPSP(t), newOrder()
+				psp.capture(paid)
+				for path, body := range map[string]string{
+					"/v1/charges": toJSON(t, chargeRequest{newOrder(), "tok_ok"}),
+					"/v1/refunds": toJSON(t, refundOf(paid, 2000)),
+				} {
+					psp.mode(mode.before)
+					sent := time.Now()
+					status, err := psp.slowly("POST", path, body, func() { psp.mode(mode.after) })
+					took := time.Since(sent)
+					if mode.before == "normal" && (status != http.StatusOK || took != 300*time.Millisecond) {
+						t.Errorf("%s: status %d, error %v after %v; want 200 after 300ms", path, status, err, took)
+					}
+					if mode.before == "silent" && (!errors.Is(err, io.EOF) || took != 5*time.Second) {
+						t.Errorf("%s: status %d, error %v after %v; want a dropped connection after 5s", path, status, err, took)
+					}
+				}
+			})
+		})
+	}
 }
 
 func TestLists(t *testing.T) {
@@ -678,6 +707,30 @@ func (p psp) send(ctx context.Context, method, path, body string) (*http.Respons
 	return p.client.Do(req)
 }
 
+// slowly sends the headers of a request, and its body only after meanwhile has run.
+func (p psp) slowly(method, path, body string, meanwhile func()) (status int, err error) {
+	p.t.Helper()
+	pipe, sender := io.Pipe()
+	req, err := http.NewRequestWithContext(p.t.Context(), method, "http://psp"+path, pipe)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	var caller sync.WaitGroup
+	caller.Go(func() {
+		var resp *http.Response
+		if resp, err = p.client.Do(req); err == nil {
+			status = resp.StatusCode
+			resp.Body.Close()
+		}
+	})
+	synctest.Wait() // now the stub has the headers and waits for the body
+	meanwhile()
+	_, _ = io.WriteString(sender, body)
+	sender.Close()
+	caller.Wait()
+	return status, err
+}
+
 // do is for requests that must get a complete answer.
 func (p psp) do(method, path, body string) (status int, answer string) {
 	p.t.Helper()
@@ -752,6 +805,11 @@ func (p psp) set(method, path, body string) {
 	if status, got := p.do(method, path, body); status != http.StatusNoContent {
 		p.t.Fatalf("%s %s: %d %s, want 204", path, body, status, got)
 	}
+}
+
+func (p psp) mode(mode string) {
+	p.t.Helper()
+	p.set("PUT", "/admin/mode", `{"mode":"`+mode+`"}`)
 }
 
 func (p psp) charges(query string) []charge {
