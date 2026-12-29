@@ -218,7 +218,7 @@ have almost everything:
 
 | You have | The issue wants |
 |---|---|
-| Seven SQL files | Flyway migrations. By default, Flyway looks for them in `src/main/resources/db/migration`, with names such as `V1__payment.sql`. |
+| Seven SQL files | Flyway migrations. By default, Flyway looks for them in `src/main/resources/db/migration`, with names such as `V001__payment.sql`. |
 | Merchant 42 and its accounts | Seed data for merchants, accounts and fee rates |
 | The checks of lessons 3 and 5 | Three Java tests: `S1-one-live-charge`, `S2-ledger-always-balances` and `S2-journal-append-only`. `make verify-java` runs them. |
 | Ten tables | jOOQ reads them, and generates Java classes |

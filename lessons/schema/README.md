@@ -18,9 +18,11 @@ payment tables is yours to write, so you won't find it anywhere in this folder.
 
 ## Start
 
-You need Docker.
+You need Docker. Work on a branch of your own, and don't merge it: git tracks the files in `sql/`, and the next person
+should find them empty.
 
 ```bash
+git switch -c schema-practice
 cd lessons/schema
 ./practice.sh start      # PostgreSQL 18 with the project's databases and roles
 ```
