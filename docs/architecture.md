@@ -53,7 +53,9 @@ the [README](https://github.com/nirmata78/payment-runtime-lab#architecture).
 The services share the contract, the database rules, the limits and the metric names. They share **no code**, and each
 owns its migrations.
 
-**What must match, and what may differ.** Behaviour, schema, limits, poll intervals and log level must match. Both
+**What must match, and what may differ.** Behaviour, schema, limits, poll intervals and log level must match. So must
+the way a service is run and watched: `GET /healthz` answers `200` once it is up, `GET /metrics` serves text for
+Prometheus, `HTTP_HOST` and `HTTP_PORT` set the address, and after `SIGTERM` running requests get 5 s to finish. Both
 services also use SD-44's three layers: domain (rules, no libraries), application (use cases and ports) and adapters
 (HTTP, SQL, PSP client), with dependencies pointing inwards. Inside that frame, don't copy code from one language to
 the other. Each service should look normal to an experienced engineer in its language.
@@ -66,8 +68,9 @@ the other. Each service should look normal to an experienced engineer in its lan
   timeout let a 3 s body run to its end (checked on 25.0.3). Wait for the complete response instead, for the time that
   is left. Go's context already covers the body.
 - **Loose JSON.** Jackson's defaults read `50.75` as `50`, `"5000"` as `5000` and a missing amount as `0`, without an
-  error (checked with 2.23.1). Turn this off. Both services accept only a plain integer, and answer `400` to unknown
-  fields.
+  error (checked with 2.23.1). Go reads a missing amount as `0` too, even with the stricter `encoding/json/v2` (checked
+  on 1.27.5). Don't rely on the defaults. Both services accept only a plain integer, and answer `400` to unknown,
+  missing and repeated fields.
 - **Client disconnects.** Go cancels the request's context when the client hangs up. Java doesn't. See §3.
 - **Timestamps.** Both languages print a varying number of decimals. The contract fixes RFC 3339, UTC, exactly six.
 

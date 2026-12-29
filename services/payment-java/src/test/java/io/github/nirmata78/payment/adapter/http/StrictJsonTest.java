@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 
 import io.github.nirmata78.payment.adapter.http.model.PaymentRequest;
+import java.util.List;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.Test;
@@ -61,24 +62,24 @@ class StrictJsonTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "",
-                "null",
-                "5",
-                "[]",
-                "\"\"",
-                "{",
-                "[" + BODY + "]",
-                BODY + BODY,
-                BODY + " x",
-                // Which of the two amounts did they mean?
-                "{\"amount_minor\": 1, \"merchant_id\": 42, \"amount_minor\": 5000, \"currency\": \"USD\", \"payment_token\": \"t\"}"
-            })
+    @ValueSource(strings = {"", "null", "5", "[]", "\"\"", "{", "[" + BODY + "]", BODY + BODY, BODY + " x"})
     void refusesAnythingButOneJsonObject(String body) {
         assertThatThrownBy(reading(body))
                 .isInstanceOf(MalformedRequestException.class)
                 .hasMessage("The body must be one JSON object, with each field once.");
+    }
+
+    /** By default, Jackson would take the last amount of the first body, and blame our model for the second. */
+    @Test
+    void refusesARepeatedField() {
+        String differentAmounts = BODY.replace("{", "{\"amount_minor\": 1, ");
+        String equalAmounts = BODY.replace("}", ", \"amount_minor\": 5000}");
+
+        for (String body : List.of(differentAmounts, equalAmounts)) {
+            assertThatThrownBy(reading(body))
+                    .isInstanceOf(MalformedRequestException.class)
+                    .hasMessage("The body must be one JSON object, with each field once.");
+        }
     }
 
     @Test
