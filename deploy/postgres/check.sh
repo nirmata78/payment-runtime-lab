@@ -8,6 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 failed=0
+# A new name for every run, so that this never drops a table it didn't create.
+table="role_check_$$"
 
 # expect <what must be true> <regex> <output that must match it>
 expect() {
@@ -27,21 +29,25 @@ sql() {
 
 # check_database <database> <the other service's database>
 check_database() {
-  local db=$1 other=$2
+  local db=$1 other=$2 shared
   expect "$db: the application role connects" "^${db}_app$" \
     "$(sql "${db}_app" "$db" 'SELECT current_user')"
   expect "$db: the application role can't create a table" 'permission denied for schema public' \
-    "$(sql "${db}_app" "$db" 'CREATE TABLE role_check (id int)')"
+    "$(sql "${db}_app" "$db" "CREATE TABLE $table (id int)")"
   expect "$db: the owner role creates a table" '^CREATE TABLE$' \
-    "$(sql "${db}_owner" "$db" 'CREATE TABLE role_check (id int)')"
-  expect "$db: the application role can't drop that table" 'must be owner of table role_check' \
-    "$(sql "${db}_app" "$db" 'DROP TABLE role_check')"
+    "$(sql "${db}_owner" "$db" "CREATE TABLE $table (id int)")"
+  expect "$db: the application role can't drop that table" "must be owner of table $table" \
+    "$(sql "${db}_app" "$db" "DROP TABLE $table")"
   expect "$db: the owner role drops it" '^DROP TABLE$' \
-    "$(sql "${db}_owner" "$db" 'DROP TABLE role_check')"
+    "$(sql "${db}_owner" "$db" "DROP TABLE $table")"
   expect "$db: the application role creates a temporary table, which reconcile needs" '^CREATE TABLE$' \
-    "$(sql "${db}_app" "$db" 'CREATE TEMPORARY TABLE role_check (id int)')"
+    "$(sql "${db}_app" "$db" "CREATE TEMPORARY TABLE $table (id int)")"
   expect "$db: the other service's application role can't connect" 'permission denied for database' \
     "$(sql "${other}_app" "$db" 'SELECT 1')"
+  for shared in postgres template1; do
+    expect "$shared: ${db}_app can't connect" 'permission denied for database' \
+      "$(sql "${db}_app" "$shared" 'SELECT 1')"
+  done
 }
 
 expect 'the port is published on 127.0.0.1' '^127\.0\.0\.1:[0-9]+$' \

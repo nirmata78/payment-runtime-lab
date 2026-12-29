@@ -7,10 +7,13 @@
 -- Each password is the role's own name. That is only acceptable because compose.yaml publishes the
 -- port on 127.0.0.1 and all data is made up.
 
+-- By default every role may connect to every database, including the two that PostgreSQL creates itself.
+-- (template0 refuses everyone.)
+REVOKE ALL ON DATABASE postgres, template1 FROM PUBLIC;
+
 CREATE ROLE ledger_java_owner LOGIN PASSWORD 'ledger_java_owner';
 CREATE ROLE ledger_java_app LOGIN PASSWORD 'ledger_java_app';
 CREATE DATABASE ledger_java OWNER ledger_java_owner;
--- By default every role may connect to every database.
 REVOKE ALL ON DATABASE ledger_java FROM PUBLIC;
 -- TEMPORARY, because reconcile loads the PSP's file into a temporary table (architecture §7).
 GRANT CONNECT, TEMPORARY ON DATABASE ledger_java TO ledger_java_app;
