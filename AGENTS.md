@@ -84,6 +84,10 @@ Tests need Docker. If it isn't running, they were **not run**. Never report them
 - If a task is unclear, contradicts a document or needs something out of scope, stop and ask.
 - A decision that changes the architecture needs a new ADR with the next free number.
 - Commit, push or open a pull request only when asked.
+- **Reply to every review comment in its own thread, before the merge.** Say what you changed and in which commit, or why
+  you changed nothing. Then read the reviewer's answer and reply to that too: a thread can be marked as resolved and
+  still end with an objection. A finding that is only in the review text has no thread, so answer it in a comment on the
+  pull request.
 
 ## Documentation protocol
 

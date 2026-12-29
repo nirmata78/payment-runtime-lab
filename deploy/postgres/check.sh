@@ -8,8 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 failed=0
-# A new name for every run, so that this never drops a table it didn't create.
-table="role_check_$$"
+# A new name for every run, so that this never drops a table it didn't create. The time is part of it,
+# because a process ID can come back.
+table="role_check_$(date +%s)_$$"
 
 # expect <what must be true> <regex> <output that must match it>
 expect() {
