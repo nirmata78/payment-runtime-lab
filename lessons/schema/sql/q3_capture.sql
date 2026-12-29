@@ -1,0 +1,2 @@
+-- Lesson 3: the PSP says that it charged the card. Move the payment to CAPTURED, unless somebody already moved it on.
+-- Write :'payment_id' where the ID belongs. The check fills it in.

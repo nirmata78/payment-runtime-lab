@@ -1,0 +1,2 @@
+-- Lesson 5, optional: the auditor. Every envelope that is broken, even if someone got past your triggers.
+-- Column: txn_id

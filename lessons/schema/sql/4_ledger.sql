@@ -1,0 +1,2 @@
+-- Lesson 4: the journal: envelopes, and the slips in them. See lesson-4.md.
+-- Check it: ./practice.sh check 4

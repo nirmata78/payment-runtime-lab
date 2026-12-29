@@ -51,6 +51,9 @@ conflict. Don't pick a side silently.
     `payment_token`: hold it in memory for the single `charge` call only, and reject PAN-shaped digit strings with `400`.
     A canonical UUID is the one exception. Digits in it that look like a PAN are almost always chance. We accept the
     unlikely case of a card number packed inside a UUID on purpose.
+15. **A migration on `main` never changes.** Don't edit, rename or delete it, in either service. Every schema change is
+    a new file with the next number (`V00N__*.sql` in Java), with no "down" script: correct a mistake with another
+    migration.
 
 ## Verification commands
 

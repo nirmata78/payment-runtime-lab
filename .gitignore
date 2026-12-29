@@ -20,6 +20,9 @@ build/
 *.test
 coverage.out
 
+# videos of the lessons: build.py in lessons/schema/video-src makes them
+lessons/schema/videos/
+
 # secrets and local config
 .env
 .env.*

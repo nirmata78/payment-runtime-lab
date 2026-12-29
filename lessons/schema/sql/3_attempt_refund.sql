@@ -1,0 +1,2 @@
+-- Lesson 3: attempts, refunds, and three new columns on payment. See lesson-3.md.
+-- Check it: ./practice.sh check 3

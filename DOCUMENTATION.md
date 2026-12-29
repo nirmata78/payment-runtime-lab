@@ -33,6 +33,17 @@ The API contract, [`api/v1/openapi.yaml`](api/v1/openapi.yaml), is `intent` too:
 - [CONTRIBUTING.md](CONTRIBUTING.md) `intent` — How to claim an issue, check your work and get it merged.
 - [AGENTS.md](AGENTS.md) `intent` — Hard rules, commands, documentation protocol and handoff format.
 
+## Lessons
+
+- [The database in seven lessons](lessons/schema/README.md) `derived` — How to start, check an exercise and make the videos.
+- [Lesson 1](lessons/schema/lesson-1.md) `derived` — One payment, one table: entities, types, money, `NOT NULL`, `CHECK`.
+- [Lesson 2](lessons/schema/lesson-2.md) `derived` — Merchants and accounts: relationships, foreign keys, test data.
+- [Lesson 3](lessons/schema/lesson-3.md) `derived` — Attempts and refunds: states, partial unique index, conditional update.
+- [Lesson 4](lessons/schema/lesson-4.md) `derived` — The journal: double entry, balances, rounding.
+- [Lesson 5](lessons/schema/lesson-5.md) `derived` — Rules at the commit: deferred triggers, append-only tables, rights.
+- [Lesson 6](lessons/schema/lesson-6.md) `derived` — Idempotency keys and the outbox: `ON CONFLICT`, `SKIP LOCKED`.
+- [Lesson 7](lessons/schema/lesson-7.md) `derived` — Reconciliation, the final ERD, and the way from here to issue #6.
+
 ## Services and tools
 
 - [Java service](services/payment-java/README.md) `derived` — How to run and check it, its settings, packages and JSON.

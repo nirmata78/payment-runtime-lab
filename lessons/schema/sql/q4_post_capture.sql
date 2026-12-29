@@ -1,0 +1,2 @@
+-- Lesson 4, optional: post the capture of one attempt: one envelope with its slips.
+-- The fee is rounded down, and a slip of 0 is not allowed. Write :'attempt_ref' where the reference belongs.

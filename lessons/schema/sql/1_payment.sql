@@ -1,0 +1,2 @@
+-- Lesson 1: the payment table. Its drawing and its rules are in lesson-1.md.
+-- Check it: ./practice.sh check 1

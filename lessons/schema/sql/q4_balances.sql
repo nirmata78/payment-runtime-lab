@@ -1,0 +1,2 @@
+-- Lesson 4: the balance of every account of one merchant. An account without slips has the balance 0.
+-- Columns: type, processor, currency, balance_minor (a bigint). Write :'merchant_id' where the ID belongs.

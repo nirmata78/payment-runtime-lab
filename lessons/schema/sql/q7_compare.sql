@@ -1,0 +1,3 @@
+-- Lesson 7: compare the attempts of psp-a with its file, and return only the differences.
+-- The file is in the table settlement_line (attempt_ref, kind, amount_minor, currency).
+-- Columns: attempt_ref, break_type, ledger_minor, psp_minor
