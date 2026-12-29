@@ -20,14 +20,16 @@ type config struct {
 	SlowBodyDuration time.Duration // for the whole body of tok_slow_body
 }
 
+var defaultConfig = config{
+	Addr:             "127.0.0.1:8080",
+	AnswerDelay:      300 * time.Millisecond,
+	DropDelay:        5 * time.Second,
+	LateCaptureDelay: 20 * time.Second,
+	SlowBodyDuration: 10 * time.Second,
+}
+
 func configFromEnv() (config, error) {
-	cfg := config{
-		Addr:             "127.0.0.1:8080",
-		AnswerDelay:      300 * time.Millisecond,
-		DropDelay:        5 * time.Second,
-		LateCaptureDelay: 20 * time.Second,
-		SlowBodyDuration: 10 * time.Second,
-	}
+	cfg := defaultConfig
 	if addr := os.Getenv("STUB_ADDR"); addr != "" {
 		cfg.Addr = addr
 	}

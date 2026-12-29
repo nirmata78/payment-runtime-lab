@@ -66,7 +66,8 @@ Only `verify-docs`, `verify-contract`, `verify-stub`, `up` and `down` exist toda
 | `make test-e2e` | The shared suite against `TARGET=go` or `TARGET=java` | M1 (Java), M2 (Go) |
 | `make bench-compare` | All load profiles on both services, then the comparison report | M3 |
 
-Tests need Docker. If it isn't running, they were **not run**. Never report them as passed.
+`make up`, the database tests and the end-to-end suite need Docker. If it isn't running, they were **not run**. Never
+report them as passed.
 
 ## Working on a task
 

@@ -343,6 +343,13 @@ func TestRefusedRequestChargesNothing(t *testing.T) {
 }
 
 func TestConfig(t *testing.T) {
+	for _, name := range []string{"STUB_ADDR", "STUB_ANSWER_DELAY", "STUB_DROP_DELAY", "STUB_LATE_CAPTURE_DELAY", "STUB_SLOW_BODY_DURATION"} {
+		t.Setenv(name, "")
+	}
+	if got, err := configFromEnv(); got != defaultConfig || err != nil {
+		t.Errorf("config = %+v, %v; want the defaults", got, err)
+	}
+
 	t.Setenv("STUB_ADDR", ":1")
 	t.Setenv("STUB_ANSWER_DELAY", "2ms")
 	t.Setenv("STUB_DROP_DELAY", "3ms")
@@ -366,13 +373,10 @@ type psp struct {
 	client *http.Client
 }
 
+// newPSP doesn't read the environment. A delay that somebody exported for `make up` must not fail a test.
 func newPSP(t *testing.T) psp {
 	t.Helper()
-	cfg, err := configFromEnv()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return psp{t, httptest.NewTestServer(t, newStub(cfg)).Client()}
+	return psp{t, httptest.NewTestServer(t, newStub(defaultConfig)).Client()}
 }
 
 func newOrder() order {
