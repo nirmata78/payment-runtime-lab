@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -24,12 +25,38 @@ func newStub(cfg config) http.Handler {
 	s.record.Store(newRecord())
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/charges", s.charge)
-	mux.HandleFunc("GET /v1/attempts/{attempt_ref}", s.inquire)
+	// What a service calls.
+	mux.HandleFunc("POST /v1/charges", s.unlessDown(s.charge))
+	mux.HandleFunc("POST /v1/refunds", s.unlessDown(s.refund))
+	mux.HandleFunc("GET /v1/attempts/{attempt_ref}", s.unlessDown(s.inquire))
+	mux.HandleFunc("GET /v1/settlements/{date}", s.unlessDown(s.settlement))
+	// What a test calls. This works in every mode.
 	mux.HandleFunc("GET /admin/charges", s.listCharges)
+	mux.HandleFunc("GET /admin/refunds", s.listRefunds)
+	mux.HandleFunc("PUT /admin/mode", s.setMode)
+	mux.HandleFunc("POST /admin/settlement-faults", s.addFault)
 	mux.HandleFunc("POST /admin/reset", s.reset)
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	return mux
+}
+
+// unlessDown answers 503 in outage mode, before it reads the request. Otherwise it passes the record on. A
+// request keeps the record that was there when it came in. After a reset, a late capture therefore lands in
+// the old record and can't turn up in the next test.
+func (s *stub) unlessDown(handle func(http.ResponseWriter, *http.Request, *record)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		record := s.record.Load()
+		if record.inMode(modeOutage) {
+			reply(w, http.StatusServiceUnavailable, refusal{Code: "unavailable", Detail: "the PSP is down and did not process this request"})
+			return
+		}
+		handle(w, r, record)
+	}
+}
+
+// tokens are the payment tokens of architecture §9. charge has a case for each of them.
+var tokens = []string{
+	"tok_ok", "tok_decline", "tok_unmapped", "tok_silent_capture", "tok_late_capture", "tok_never", "tok_slow_body",
 }
 
 type chargeRequest struct {
@@ -39,24 +66,17 @@ type chargeRequest struct {
 
 // charge does what the payment token says. Like a real PSP, it finishes what it started: if the caller
 // hangs up, the card is charged all the same.
-func (s *stub) charge(w http.ResponseWriter, r *http.Request) {
+func (s *stub) charge(w http.ResponseWriter, r *http.Request, record *record) {
 	var req chargeRequest
-	if err := json.UnmarshalRead(r.Body, &req, json.RejectUnknownMembers(true)); err != nil {
-		// Don't pass the error on. It can quote the body, and with it a card number sent by mistake.
-		refuse(w, "the body must be a JSON object with attempt_ref, payment_id, amount_minor, currency and "+
-			"payment_token, each of the right type, and nothing else")
+	if !read(w, r, &req, "attempt_ref, payment_id, amount_minor, currency and payment_token") {
 		return
 	}
-	if err := req.validate(); err != nil {
-		refuse(w, err.Error())
-		return
+	order, token := req.order, req.PaymentToken
+	if record.inMode(modeSilent) {
+		token = "tok_silent_capture"
 	}
 
-	// This request keeps the record it started with. After a reset, a late capture therefore lands in
-	// the old record and can't turn up in the next test.
-	order, record := req.order, s.record.Load()
-
-	switch req.PaymentToken {
+	switch token {
 	case "tok_ok":
 		time.Sleep(s.config.AnswerDelay)
 		reply(w, http.StatusOK, record.charge(order))
@@ -79,9 +99,21 @@ func (s *stub) charge(w http.ResponseWriter, r *http.Request) {
 		s.staySilent(r.Context())
 	case "tok_slow_body":
 		s.trickle(w, record.charge(order))
-	default:
-		refuse(w, "payment_token is not one of the stub's tokens")
 	}
+}
+
+// refund has no token, so it fails only in a mode. It finishes what it started, like charge.
+func (s *stub) refund(w http.ResponseWriter, r *http.Request, record *record) {
+	var o order
+	if !read(w, r, &o, "attempt_ref, payment_id, amount_minor and currency") {
+		return
+	}
+	if record.inMode(modeSilent) {
+		record.refund(o)
+		s.staySilent(r.Context()) // doesn't return
+	}
+	time.Sleep(s.config.AnswerDelay)
+	reply(w, http.StatusOK, record.refund(o))
 }
 
 // staySilent sends nothing and then drops the connection. It doesn't return.
@@ -115,13 +147,13 @@ func (s *stub) trickle(w http.ResponseWriter, a answer) {
 	}
 }
 
-func (s *stub) inquire(w http.ResponseWriter, r *http.Request) {
+func (s *stub) inquire(w http.ResponseWriter, r *http.Request, record *record) {
 	attemptRef := r.PathValue("attempt_ref")
 	if !isUUID(attemptRef) {
 		refuse(w, "attempt_ref must be a UUID")
 		return
 	}
-	reply(w, http.StatusOK, s.record.Load().inquire(attemptRef))
+	reply(w, http.StatusOK, record.inquire(attemptRef))
 }
 
 type chargeList struct {
@@ -129,19 +161,57 @@ type chargeList struct {
 }
 
 func (s *stub) listCharges(w http.ResponseWriter, r *http.Request) {
-	filter, err := url.ParseQuery(r.URL.RawQuery)
-	valid := err == nil
-	for name, values := range filter {
-		known := name == "attempt_ref" || name == "payment_id"
-		valid = valid && known && len(values) == 1 && isUUID(values[0])
+	if attemptRef, paymentID, ok := filters(w, r); ok {
+		charges, _ := s.record.Load().find(attemptRef, paymentID)
+		reply(w, http.StatusOK, chargeList{charges})
 	}
-	if !valid {
-		// Ignoring a mistyped filter would list every charge, and a test would count the wrong ones.
+}
+
+type refundList struct {
+	Refunds []refund `json:"refunds"`
+}
+
+func (s *stub) listRefunds(w http.ResponseWriter, r *http.Request) {
+	if attemptRef, paymentID, ok := filters(w, r); ok {
+		_, refunds := s.record.Load().find(attemptRef, paymentID)
+		reply(w, http.StatusOK, refundList{refunds})
+	}
+}
+
+// filters reads the filters of a list, or refuses the request.
+func filters(w http.ResponseWriter, r *http.Request) (attemptRef, paymentID string, ok bool) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	ok = err == nil
+	for name, values := range query {
+		known := name == "attempt_ref" || name == "payment_id"
+		ok = ok && known && len(values) == 1 && isUUID(values[0])
+	}
+	if !ok {
+		// Ignoring a mistyped filter would list everything, and a test would count the wrong charges.
 		refuse(w, "the only filters are attempt_ref and payment_id, each with one UUID")
+	}
+	return query.Get("attempt_ref"), query.Get("payment_id"), ok
+}
+
+type modeRequest struct {
+	Mode mode `json:"mode"`
+}
+
+func (r modeRequest) validate() error {
+	switch r.Mode {
+	case modeNormal, modeOutage, modeSilent:
+		return nil
+	}
+	return errors.New("mode must be normal, outage or silent")
+}
+
+func (s *stub) setMode(w http.ResponseWriter, r *http.Request) {
+	var req modeRequest
+	if !read(w, r, &req, "mode") {
 		return
 	}
-	found := s.record.Load().find(filter.Get("attempt_ref"), filter.Get("payment_id"))
-	reply(w, http.StatusOK, chargeList{found})
+	s.record.Load().setMode(req.Mode)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *stub) reset(w http.ResponseWriter, _ *http.Request) {
@@ -149,18 +219,43 @@ func (s *stub) reset(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// read parses a JSON body and validates it, or refuses the request. fields is what the body must have.
+func read(w http.ResponseWriter, r *http.Request, body interface{ validate() error }, fields string) bool {
+	if err := json.UnmarshalRead(r.Body, body, json.RejectUnknownMembers(true)); err != nil {
+		// Don't pass the error on. It can quote the body, and with it a card number sent by mistake.
+		refuse(w, "the body must be a JSON object with "+fields+", each of the right type, and nothing else")
+		return false
+	}
+	if err := body.validate(); err != nil {
+		refuse(w, err.Error())
+		return false
+	}
+	return true
+}
+
+// The errors of a validate method never repeat a value from the request.
+
+func (r chargeRequest) validate() error {
+	if err := r.order.validate(); err != nil {
+		return err
+	}
+	if !slices.Contains(tokens, r.PaymentToken) {
+		return errors.New("payment_token is not one of the stub's tokens")
+	}
+	return nil
+}
+
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
-// validate leaves the token to charge. Its errors never repeat a value from the request.
-func (r chargeRequest) validate() error {
+func (o order) validate() error {
 	switch {
-	case !isUUID(r.AttemptRef):
+	case !isUUID(o.AttemptRef):
 		return errors.New("attempt_ref must be a UUID")
-	case !isUUID(r.PaymentID):
+	case !isUUID(o.PaymentID):
 		return errors.New("payment_id must be a UUID")
-	case r.AmountMinor < 1 || r.AmountMinor > 999_999_999_999: // as in the API contract
+	case o.AmountMinor < 1 || o.AmountMinor > 999_999_999_999: // as in the API contract
 		return errors.New("amount_minor must be between 1 and 999999999999")
-	case !currencyCode.MatchString(r.Currency):
+	case !currencyCode.MatchString(o.Currency):
 		return errors.New("currency must be three capital letters")
 	}
 	return nil
