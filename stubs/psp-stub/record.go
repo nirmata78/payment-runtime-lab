@@ -51,12 +51,12 @@ func newRecord() *record {
 func (r *record) charge(o order) answer {
 	// The reference is random because it has to stay unique after a reset or a restart, when the
 	// services still hold the old ones. Nothing depends on its value.
-	c := charge{Reference: "PR-" + rand.Text(), order: o, ChargedAt: time.Now().UTC()}
-	a := answer{AttemptRef: o.AttemptRef, Code: codeCaptured, Reference: c.Reference}
+	a := answer{AttemptRef: o.AttemptRef, Code: codeCaptured, Reference: "PR-" + rand.Text()}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.charges = append(r.charges, c)
+	// The time is taken under the lock. Otherwise charges that overlap could be listed in the wrong order.
+	r.charges = append(r.charges, charge{Reference: a.Reference, order: o, ChargedAt: time.Now().UTC()})
 	r.answers[o.AttemptRef] = a
 	return a
 }

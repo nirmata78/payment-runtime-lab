@@ -182,6 +182,25 @@ func TestS1SimultaneousChargesAreAllCounted(t *testing.T) {
 	})
 }
 
+// "Oldest first" has to hold when charges overlap too. This one needs real time: in a bubble, they would
+// all happen at the same moment.
+func TestOverlappingChargesAreListedOldestFirst(t *testing.T) {
+	r, o := newRecord(), newOrder()
+	var callers sync.WaitGroup
+	for range 50 {
+		callers.Go(func() {
+			for range 200 {
+				r.charge(o)
+			}
+		})
+	}
+	callers.Wait()
+	byTime := func(a, b charge) int { return a.ChargedAt.Compare(b.ChargedAt) }
+	if !slices.IsSortedFunc(r.find("", ""), byTime) {
+		t.Error("a charge is listed after a newer one")
+	}
+}
+
 func TestReset(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		psp, charged, pending := newPSP(t), newOrder(), newOrder()
