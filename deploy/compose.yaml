@@ -1,6 +1,6 @@
-# The database and the two PSP stubs, for development, tests and benchmarks. `make up` starts them,
-# `make down` deletes them. For a second copy, in another worktree or when a port is taken:
-#   COMPOSE_PROJECT_NAME=lab-2 POSTGRES_PORT=5433 PSP_A_PORT=8093 PSP_B_PORT=8094 make up
+# The database, the two PSP stubs and the Java service, for development, tests and benchmarks. `make up` starts
+# them, `make down` deletes them. For a second copy, in another worktree or when a port is taken:
+#   COMPOSE_PROJECT_NAME=lab-2 POSTGRES_PORT=5433 PSP_A_PORT=8093 PSP_B_PORT=8094 PAYMENT_JAVA_PORT=8083 make up
 # Give `make down` the same COMPOSE_PROJECT_NAME, or it deletes the first copy.
 name: payment-runtime-lab
 
@@ -51,6 +51,18 @@ services:
     <<: *psp-stub
     ports:
       - "127.0.0.1:${PSP_B_PORT:-8092}:8080"
+
+  # It uses neither the database nor the stubs yet.
+  payment-java:
+    build:
+      context: .. # the models are generated from the contract, which is outside the service's folder
+      dockerfile: services/payment-java/Dockerfile
+    ports:
+      # Keep this on 127.0.0.1: v1 doesn't check who is calling.
+      - "127.0.0.1:${PAYMENT_JAVA_PORT:-8082}:8082"
+    # The first of the two container sizes that both services are compared in (architecture §10).
+    cpus: 1
+    mem_limit: 512m
 
 volumes:
   postgres-data:

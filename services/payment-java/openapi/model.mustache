@@ -1,0 +1,54 @@
+{{! Turns each schema of the contract into a record or an enum. It replaces openapi-generator's own template, which
+    writes mutable classes whose toString() shows the payment token. }}
+// Generated from api/v1/openapi.yaml. Change the contract, not this file.
+package {{package}};
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+{{#models}}
+{{#model}}
+
+{{#isEnum}}
+public enum {{classname}} {
+{{#allowableValues}}
+{{#enumVars}}
+    @JsonProperty({{{value}}})
+    {{name}}{{^-last}},{{/-last}}
+{{/enumVars}}
+{{/allowableValues}}
+}
+{{/isEnum}}
+{{^isEnum}}
+public record {{classname}}(
+{{#vars}}
+        @JsonProperty("{{baseName}}")
+        {{#isLong}}{{#required}}long{{/required}}{{^required}}Long{{/required}}{{/isLong}}{{#isInteger}}int{{/isInteger}}{{^isNumeric}}{{{datatypeWithEnum}}}{{/isNumeric}} {{name}}{{^-last}},{{/-last}}
+{{/vars}}
+) {
+{{#vars}}
+{{#isEnum}}
+{{^isNumeric}}
+
+    public enum {{enumName}} {
+{{#allowableValues}}
+{{#enumVars}}
+        @JsonProperty({{{value}}})
+        {{name}}{{^-last}},{{/-last}}
+{{/enumVars}}
+{{/allowableValues}}
+    }
+{{/isNumeric}}
+{{/isEnum}}
+{{/vars}}
+
+    /** Only the name: a request holds a payment token, which must never reach a log. */
+    @Override
+    public String toString() {
+        return "{{classname}}";
+    }
+}
+{{/isEnum}}
+{{/model}}
+{{/models}}

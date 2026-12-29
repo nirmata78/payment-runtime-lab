@@ -5,7 +5,8 @@ Rules for any coding agent, and any person, working in this repo. `CLAUDE.md` im
 **payment-runtime-lab** is one payment service built twice, in Go and in Spring-free Java 25, and compared under the same
 contract, database rules, failures and load.
 
-**Stage: `v1`. Status: M1 approved.** Follow `docs/roadmap.md`; there is no service code on `main` yet.
+**Stage: `v1`. Status: M1 approved.** Follow `docs/roadmap.md`; the Java service is a skeleton, and the Go service
+doesn't exist yet.
 
 ## Read what your task needs
 
@@ -53,15 +54,15 @@ conflict. Don't pick a side silently.
 
 ## Verification commands
 
-Only `verify-docs`, `verify-contract`, `verify-stub`, `up` and `down` exist today. Until another target lands, say "not available yet" instead of inventing a substitute.
+Only `verify-docs`, `verify-contract`, `verify-stub`, `verify-java`, `up` and `down` exist today. Until another target lands, say "not available yet" instead of inventing a substitute.
 
 | Command | What it proves | Arrives in |
 |---|---|---|
 | `make verify-docs` | The docs site builds with no broken page link or anchor, and `DOCUMENTATION.md` lists every page | Now |
 | `make verify-contract` | The OpenAPI file is valid, its examples match their schemas, and every FR1 and FR2 answer has one | Now |
-| `make up` | PostgreSQL and both PSP stubs start, and both application roles can connect. `make down` deletes them and their data. | Now |
+| `make up` | PostgreSQL, both PSP stubs and the Java service start, and both application roles can connect. `make down` deletes them and their data. | Now |
 | `make verify-stub` | The PSP stub behaves as documented | Now |
-| `make verify-java` | Java service: format, lint, unit and database tests, plus the ban in rule 9 | M1 |
+| `make verify-java` | Java service: format, lint and unit tests, plus the ban in rule 9. The database tests come with the schema. | Now |
 | `make verify-go` | Go service: format, lint, unit and database tests | M2 |
 | `make test-e2e` | The shared suite against `TARGET=go` or `TARGET=java` | M1 (Java), M2 (Go) |
 | `make bench-compare` | All load profiles on both services, then the comparison report | M3 |

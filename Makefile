@@ -4,12 +4,12 @@ VACUUM_VERSION := v0.44.0
 VACUUM := bin/vacuum-$(VACUUM_VERSION)
 COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help up down verify-contract verify-docs verify-stub docs-serve
+.PHONY: help up down verify-contract verify-docs verify-java verify-stub docs-serve
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
-up: ## Start PostgreSQL and both PSP stubs, and wait until they are healthy
+up: ## Start PostgreSQL, both PSP stubs and the Java service, and wait until they are healthy
 	$(COMPOSE) up --build --detach --wait
 
 down: ## Stop them and delete their data
@@ -34,6 +34,9 @@ verify-docs: $(VENV)/.installed ## Build the docs site and check the index; fail
 
 verify-stub: ## Check the PSP stub: format, vet, and tests with the race detector
 	cd stubs/psp-stub && gofmt -d . && go vet ./... && go test -race ./...
+
+verify-java: ## Check the Java service: format, lint, tests, and no Spring, Hibernate or JPA
+	cd services/payment-java && ./gradlew check
 
 docs-serve: $(VENV)/.installed ## Serve the docs at http://127.0.0.1:8000
 	$(VENV)/bin/mkdocs serve

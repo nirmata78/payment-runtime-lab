@@ -33,7 +33,8 @@ make verify-docs        # builds the docs site and checks the page index
 make verify-contract    # lints the API contract; the first run builds the linter, which takes a few minutes
 ```
 
-More commands arrive with the code. [AGENTS.md](AGENTS.md#verification-commands) lists them and says which exist today.
+For the Java service you also need JDK 25, and `make verify-java` checks your change. More commands arrive with the
+code. [AGENTS.md](AGENTS.md#verification-commands) lists them and says which exist today.
 
 ## Make the change
 

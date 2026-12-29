@@ -6,8 +6,8 @@ things go wrong? And what does the choice of runtime really cost?
 
 📖 **Docs site:** <https://nirmata78.github.io/payment-runtime-lab/>
 
-> **Status: M1 in progress. The API contract is written; no service code is merged yet.** Every
-> performance figure in this repo is a target or an estimate until the M3 report.
+> **Status: M1 in progress. The API contract and the PSP stub are done. The Java service starts, but takes no payments
+> yet.** Every performance figure in this repo is a target or an estimate until the M3 report.
 
 ## What it does
 
@@ -88,14 +88,15 @@ payment-runtime-lab/
 └── scripts/                 the documentation checks behind `make verify-docs`
 ```
 
-The folders `services/`, `tests/` and `benchmarks/` are empty for now.
+The folders `services/payment-go/`, `tests/` and `benchmarks/` are empty for now.
 
 ## Quickstart
 
-**Today** there are docs, an API contract, an empty database and the [PSP stub](stubs/psp-stub/README.md).
-`make docs-serve` shows the docs at <http://127.0.0.1:8000>, and `make verify-contract` lints the contract (it needs Go).
-`make up` starts PostgreSQL on `127.0.0.1:5432` and the stub twice, on `127.0.0.1:8091` and `127.0.0.1:8092` (it needs
-Docker). Read [`docs/prd.md`](docs/prd.md), then [`docs/architecture.md`](docs/architecture.md).
+**Today** there are docs, an API contract, an empty database, the [PSP stub](stubs/psp-stub/README.md) and the skeleton
+of the [Java service](services/payment-java/README.md). `make docs-serve` shows the docs at <http://127.0.0.1:8000>, and
+`make verify-contract` lints the contract (it needs Go). `make up` starts PostgreSQL on `127.0.0.1:5432`, the stub twice,
+on `127.0.0.1:8091` and `127.0.0.1:8092`, and the Java service on `127.0.0.1:8082` (it needs Docker). Read
+[`docs/prd.md`](docs/prd.md), then [`docs/architecture.md`](docs/architecture.md).
 
 **From M1**, these commands are the plan. You will need Docker, `make`, JDK 25, and Go 1.27
 for the contract linter, the PSP stub and the end-to-end suite. M2 adds `sqlc` and `goose`, and M3 adds k6.
@@ -116,9 +117,9 @@ The Go service listens on 8081 and the Java service on 8082.
 |---|---|---|
 | `make verify-contract` | Lint the API contract | Now |
 | `make verify-stub` | Check the PSP stub | Now |
-| `make up` | Start PostgreSQL with both databases and the two PSP stubs, and wait until they are healthy | Now |
+| `make verify-java` | Check the Java service | Now |
+| `make up` | Start PostgreSQL with both databases, the two PSP stubs and the Java service, and wait until they are healthy | Now |
 | `make down` | Stop them and delete their data | Now |
-| `make verify-java` | Check the Java service | M1 |
 | `make verify-go` | Check the Go service | M2 |
 | `make test-e2e TARGET=java` | Run the shared suite against one service | M1 |
 | `make bench-compare` | Run every load profile on both and write the report | M3 |
