@@ -53,12 +53,13 @@ conflict. Don't pick a side silently.
 
 ## Verification commands
 
-Only `verify-docs` and `verify-contract` exist today. Until another target lands, say "not available yet" instead of inventing a substitute.
+Only `verify-docs`, `verify-contract`, `up` and `down` exist today. Until another target lands, say "not available yet" instead of inventing a substitute.
 
 | Command | What it proves | Arrives in |
 |---|---|---|
 | `make verify-docs` | The docs site builds with no broken page link or anchor, and `DOCUMENTATION.md` lists every page | Now |
 | `make verify-contract` | The OpenAPI file is valid, its examples match their schemas, and every FR1 and FR2 answer has one | Now |
+| `make up` | PostgreSQL starts, and both application roles can connect. `make down` deletes it and its data. | Now |
 | `make verify-stub` | The PSP stub behaves as documented | M1 |
 | `make verify-java` | Java service: format, lint, unit and database tests, plus the ban in rule 9 | M1 |
 | `make verify-go` | Go service: format, lint, unit and database tests | M2 |

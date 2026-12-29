@@ -88,12 +88,13 @@ payment-runtime-lab/
 └── scripts/                 the documentation checks behind `make verify-docs`
 ```
 
-The folders from `services/` to `deploy/` are empty for now.
+The folders from `services/` to `benchmarks/` are empty for now.
 
 ## Quickstart
 
-**Today** there are docs and an API contract: `make docs-serve` shows the docs at <http://127.0.0.1:8000>, and
-`make verify-contract` lints the contract (it needs Go). Read [`docs/prd.md`](docs/prd.md), then [`docs/architecture.md`](docs/architecture.md).
+**Today** there are docs, an API contract and an empty database. `make docs-serve` shows the docs at
+<http://127.0.0.1:8000>, `make verify-contract` lints the contract (it needs Go), and `make up` starts PostgreSQL on
+`127.0.0.1:5432` (it needs Docker). Read [`docs/prd.md`](docs/prd.md), then [`docs/architecture.md`](docs/architecture.md).
 
 **From M1**, these commands are the plan. You will need Docker, `make`, JDK 25, and Go 1.27
 for the contract linter, the PSP stub and the end-to-end suite. M2 adds `sqlc` and `goose`, and M3 adds k6.
@@ -113,6 +114,8 @@ The Go service listens on 8081 and the Java service on 8082.
 | Command | What it does | Arrives in |
 |---|---|---|
 | `make verify-contract` | Lint the API contract | Now |
+| `make up` | Start PostgreSQL with both databases, and wait until it is healthy | Now |
+| `make down` | Stop PostgreSQL and delete its data | Now |
 | `make verify-java` | Check the Java service | M1 |
 | `make verify-go` | Check the Go service | M2 |
 | `make test-e2e TARGET=java` | Run the shared suite against one service | M1 |
