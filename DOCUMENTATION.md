@@ -35,5 +35,7 @@ The API contract, [`api/v1/openapi.yaml`](api/v1/openapi.yaml), is `intent` too:
 
 ## Services and tools
 
-Nothing yet. Each service, the PSP stub, the end-to-end suite and the load profiles get a `derived` README beside their
-code, listed here by the pull request that adds it.
+- [PSP stub](stubs/psp-stub/README.md) `derived` — Its API, what each token does, the record and the settings.
+
+Each service, the end-to-end suite and the load profiles get a `derived` README beside their code too, listed here by
+the pull request that adds it.

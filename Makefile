@@ -4,15 +4,15 @@ VACUUM_VERSION := v0.44.0
 VACUUM := bin/vacuum-$(VACUUM_VERSION)
 COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help up down verify-contract verify-docs docs-serve
+.PHONY: help up down verify-contract verify-docs verify-stub docs-serve
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
-up: ## Start PostgreSQL and wait until it is healthy
-	$(COMPOSE) up --detach --wait
+up: ## Start PostgreSQL and both PSP stubs, and wait until they are healthy
+	$(COMPOSE) up --build --detach --wait
 
-down: ## Stop PostgreSQL and delete its data
+down: ## Stop them and delete their data
 	$(COMPOSE) down --volumes
 
 $(VACUUM):
@@ -31,6 +31,9 @@ verify-docs: $(VENV)/.installed ## Build the docs site and check the index; fail
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s scripts
 	python3 scripts/check_docs.py
 	$(VENV)/bin/mkdocs build --strict
+
+verify-stub: ## Check the PSP stub: format, vet, and tests with the race detector
+	cd stubs/psp-stub && gofmt -d . && go vet ./... && go test -race ./...
 
 docs-serve: $(VENV)/.installed ## Serve the docs at http://127.0.0.1:8000
 	$(VENV)/bin/mkdocs serve

@@ -1,6 +1,6 @@
-# The database for development, tests and benchmarks. `make up` starts it, `make down` deletes it.
-# For a second copy, in another worktree or when 5432 is taken:
-#   COMPOSE_PROJECT_NAME=lab-2 POSTGRES_PORT=5433 make up
+# The database and the two PSP stubs, for development, tests and benchmarks. `make up` starts them,
+# `make down` deletes them. For a second copy, in another worktree or when a port is taken:
+#   COMPOSE_PROJECT_NAME=lab-2 POSTGRES_PORT=5433 PSP_A_PORT=8093 PSP_B_PORT=8094 make up
 # Give `make down` the same COMPOSE_PROJECT_NAME, or it deletes the first copy.
 name: payment-runtime-lab
 
@@ -30,6 +30,27 @@ services:
       retries: 3
       start_period: 30s
       start_interval: 1s
+
+  # The same stub twice, so that new payments have somewhere to go when psp-a fails. Each keeps its own
+  # record. Containers reach them at http://psp-a:8080 and http://psp-b:8080.
+  psp-a: &psp-stub
+    build: ../stubs/psp-stub
+    environment:
+      # Set one of these for `make up` to change a delay. The defaults are in the stub's README.
+      - STUB_ANSWER_DELAY
+      - STUB_DROP_DELAY
+      - STUB_LATE_CAPTURE_DELAY
+      - STUB_SLOW_BODY_DURATION
+    ports:
+      - "127.0.0.1:${PSP_A_PORT:-8091}:8080"
+    # Its own limits, for the same reason as PostgreSQL's. Starting values, not measured.
+    cpus: 1
+    mem_limit: 512m
+
+  psp-b:
+    <<: *psp-stub
+    ports:
+      - "127.0.0.1:${PSP_B_PORT:-8092}:8080"
 
 volumes:
   postgres-data:
