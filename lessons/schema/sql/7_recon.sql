@@ -1,0 +1,2 @@
+-- Lesson 7: the differences between our books and the file of the PSP. See lesson-7.md.
+-- Check it: ./practice.sh check 7

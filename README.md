@@ -85,6 +85,7 @@ payment-runtime-lab/
 ├── tests/e2e/               one black-box suite for both services
 ├── benchmarks/k6/           one set of load profiles for both services
 ├── deploy/                  Docker Compose, container limits, database set-up
+├── lessons/schema/          the database in seven lessons: videos, exercises and checks
 └── scripts/                 the documentation checks behind `make verify-docs`
 ```
 

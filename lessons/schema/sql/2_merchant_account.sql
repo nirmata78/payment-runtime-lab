@@ -1,0 +1,3 @@
+-- Lesson 2: merchants, their accounts, and whose payment it is. See lesson-2.md.
+-- 1_payment.sql has already run when this file starts, so payment exists. Add to it here, not there.
+-- Check it: ./practice.sh check 2

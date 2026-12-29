@@ -1,0 +1,3 @@
+-- Lesson 5: every envelope balances at the commit, nobody changes the journal, and the service gets its rights.
+-- See lesson-5.md. The service connects as ledger_java_app.
+-- Check it: ./practice.sh check 5

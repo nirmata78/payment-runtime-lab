@@ -1,0 +1,2 @@
+-- Lesson 1: every payment that has no final answer yet, the oldest first.
+-- Columns: payment_id, state

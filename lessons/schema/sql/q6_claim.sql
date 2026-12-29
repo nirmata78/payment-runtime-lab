@@ -1,0 +1,2 @@
+-- Lesson 6: claim up to 50 events that are due, and move them 30 seconds ahead. Return their event_id.
+-- Two pollers may run this in the same moment. Neither waits, and no event goes to both.

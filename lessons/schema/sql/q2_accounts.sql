@@ -1,0 +1,2 @@
+-- Lesson 2: how many accounts does each merchant have? A merchant without accounts is on the list too, with 0.
+-- Columns: merchant_id, accounts

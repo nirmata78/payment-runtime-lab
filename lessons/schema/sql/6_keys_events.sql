@@ -1,0 +1,2 @@
+-- Lesson 6: idempotency keys and outbox events, with the rights of the service. See lesson-6.md.
+-- Check it: ./practice.sh check 6
