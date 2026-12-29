@@ -64,10 +64,11 @@ The [hard rules](AGENTS.md#hard-rules) in AGENTS.md apply to people as well as c
    | `Docs` | The pages you updated, or `no impact` and why. CI fails if this line is empty. |
    | `Invariants`, `Parity`, `Deviations`, `Next` | `not applicable`, if they don't apply |
 
-4. **Let the checks run.** `docs` and `contract` must pass. Until your first pull request is merged, the author has to
-   approve each run, so it may not start at once.
-5. **Answer the review.** CodeRabbit, an AI reviewer, comments on every pull request. Fix what it gets right, and say why
-   when you disagree. Every conversation has to be resolved before the merge.
+4. **Let the checks run.** Those that GitHub marks as required must pass. Until your first pull request is merged, the
+   author has to approve each run, so it may not start at once. `coderabbit-reviewed` stays red until CodeRabbit has
+   reviewed your last push, which can take an hour or more.
+5. **Answer the review.** CodeRabbit, an AI reviewer, comments on every pull request. Reply to every comment in its own
+   thread: say what you changed, or why you disagree. Every conversation has to be resolved before the merge.
 6. **The author reviews and merges,** squashing your commits into one.
 
 ## Using AI

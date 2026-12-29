@@ -8,8 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 failed=0
-# A new name for every run, so that this never drops a table it didn't create.
-table="role_check_$$"
+# A new name for every run, so that a table left behind by an interrupted run isn't in the way. The time
+# is part of it, because a process ID can come back.
+table="role_check_$(date +%s)_$$"
 
 # expect <what must be true> <regex> <output that must match it>
 expect() {
@@ -29,17 +30,19 @@ sql() {
 
 # check_database <database> <the other service's database>
 check_database() {
-  local db=$1 other=$2 shared
+  local db=$1 other=$2 shared created
   expect "$db: the application role connects" "^${db}_app$" \
     "$(sql "${db}_app" "$db" 'SELECT current_user')"
   expect "$db: the application role can't create a table" 'permission denied for schema public' \
     "$(sql "${db}_app" "$db" "CREATE TABLE $table (id int)")"
-  expect "$db: the owner role creates a table" '^CREATE TABLE$' \
-    "$(sql "${db}_owner" "$db" "CREATE TABLE $table (id int)")"
-  expect "$db: the application role can't drop that table" "must be owner of table $table" \
-    "$(sql "${db}_app" "$db" "DROP TABLE $table")"
-  expect "$db: the owner role drops it" '^DROP TABLE$' \
-    "$(sql "${db}_owner" "$db" "DROP TABLE $table")"
+  created=$(sql "${db}_owner" "$db" "CREATE TABLE $table (id int)")
+  expect "$db: the owner role creates a table" '^CREATE TABLE$' "$created"
+  if [[ $created == 'CREATE TABLE' ]]; then # otherwise it isn't ours to drop
+    expect "$db: the application role can't drop that table" "must be owner of table $table" \
+      "$(sql "${db}_app" "$db" "DROP TABLE $table")"
+    expect "$db: the owner role drops it" '^DROP TABLE$' \
+      "$(sql "${db}_owner" "$db" "DROP TABLE $table")"
+  fi
   expect "$db: the application role creates a temporary table, which reconcile needs" '^CREATE TABLE$' \
     "$(sql "${db}_app" "$db" "CREATE TEMPORARY TABLE $table (id int)")"
   expect "$db: the other service's application role can't connect" 'permission denied for database' \
