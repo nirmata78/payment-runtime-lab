@@ -4,7 +4,7 @@ One payment service, built twice: in idiomatic Go and in Spring-free Java 25. Bo
 rules, injected failures and load. The lab asks whether both stay correct when things go wrong, and what the choice of
 runtime really costs.
 
-!!! note "Status: API contract written, no service code yet"
+!!! note "Status: M1 in progress. The Java service starts, but takes no payments yet"
     The contract is
     [`api/v1/openapi.yaml`](https://github.com/nirmata78/payment-runtime-lab/blob/main/api/v1/openapi.yaml). Every performance figure on this site is a target or an estimate until the M3 report.
 

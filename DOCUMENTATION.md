@@ -35,7 +35,8 @@ The API contract, [`api/v1/openapi.yaml`](api/v1/openapi.yaml), is `intent` too:
 
 ## Services and tools
 
+- [Java service](services/payment-java/README.md) `derived` — How to run and check it, its settings, packages and JSON.
 - [PSP stub](stubs/psp-stub/README.md) `derived` — Its API, what each token and mode does, the settlement export, the record and the settings.
 
-Each service, the end-to-end suite and the load profiles get a `derived` README beside their code too, listed here by
+The Go service, the end-to-end suite and the load profiles get a `derived` README beside their code too, listed here by
 the pull request that adds it.
