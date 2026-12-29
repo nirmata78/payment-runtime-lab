@@ -8,9 +8,10 @@ info:
 
     **Money** is an integer in the currency's minor units. `5000` in USD is $50.00.
 
-    **Strict requests.** A body must be one JSON object. Unknown fields, missing fields and wrong types are refused. An
-    integer is written with digits only: `50.75`, `5000.0`, `5e3` and `"5000"` are all refused, although JSON Schema
-    itself would accept `5000.0`.
+    **Strict requests.** A body must be one JSON object. Unknown, missing and repeated fields are refused, and so are
+    wrong types. JSON itself allows a repeated field, but parsers disagree about which value counts, so it is refused
+    even if both values are equal. An integer is written with digits only: `50.75`, `5000.0`, `5e3` and `"5000"` are
+    all refused, although JSON Schema itself would accept `5000.0`.
 
     **Tolerant responses.** Clients must ignore response fields they don't know. A field that doesn't apply is left out,
     never sent as `null`.
@@ -757,7 +758,7 @@ components:
         code: IDEMPOTENCY_KEY_INVALID
         detail: Idempotency-Key must be 1 to 255 visible ASCII characters.
     MalformedRequest:
-      summary: Not valid JSON, an unknown or missing field, or a wrong type such as 50.75 or "5000"
+      summary: Not valid JSON, an unknown, missing or repeated field, or a wrong type such as 50.75 or "5000"
       value:
         title: Bad Request
         status: 400
