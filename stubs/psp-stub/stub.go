@@ -54,6 +54,8 @@ func (s *stub) unlessDown(handle func(http.ResponseWriter, *http.Request, *recor
 	return s.withRecord(func(w http.ResponseWriter, r *http.Request, record *record) {
 		mode := record.currentMode()
 		if mode == modeOutage {
+			// Otherwise net/http would wait for the body before it sends the answer.
+			_ = http.NewResponseController(w).EnableFullDuplex()
 			reply(w, http.StatusServiceUnavailable, refusal{Code: "unavailable", Detail: "the PSP is down and did not process this request"})
 			return
 		}

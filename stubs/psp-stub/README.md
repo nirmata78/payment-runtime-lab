@@ -116,7 +116,7 @@ curl http://127.0.0.1:8091/admin/settlement-faults -d '{
 | `invent` | Adds one, for an attempt that has none: a charge of 1 in USD, made at the time of this request | `MISSING_IN_LEDGER` |
 
 - **Only the file is wrong.** The record and the inquiries stay right.
-- **An attempt can have one fault,** and it changes one line, even if the attempt was charged twice.
+- **An attempt can have one fault,** and it changes one line: the first, if the attempt was charged twice.
 - **A fault that can't work gets a `400`,** for example `omit` for an attempt without a line, or `invent` for one with a
   line.
 
@@ -155,7 +155,7 @@ capture lands during an outage too. `/admin` and `/healthz` work in every mode.
 | `GET /admin/refunds` | The same for refunds |
 | `PUT /admin/mode` | Sets the [mode](#modes-put-adminmode) |
 | `POST /admin/settlement-faults` | Makes a line of the [settlement export](#settlement-export-get-v1settlementsdate) wrong |
-| `POST /admin/reset` | Forgets everything: the record, the late captures that haven't landed yet, the mode and the faults |
+| `POST /admin/reset` | Forgets everything: the record, the late captures that haven't landed yet, the mode and the faults. A request that is still running gets its answer, but the new record doesn't show it. |
 
 ```bash
 curl 'http://127.0.0.1:8091/admin/charges?payment_id=01a4c8ab-905b-7507-9474-d484610abf46'

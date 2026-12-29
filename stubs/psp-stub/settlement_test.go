@@ -82,6 +82,20 @@ func TestSettlementFaults(t *testing.T) {
 		}
 	}
 
+	// Nor does it change a second file, if the attempt was charged again on another day.
+	t.Run("two days", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			psp, o := newPSP(t), newOrder()
+			psp.capture(o)
+			time.Sleep(24 * time.Hour)
+			psp.capture(o)
+			psp.fault("omit", o.AttemptRef)
+			if first, second := psp.export(today), psp.export("2000-01-02"); len(first) != 0 || len(second) != 1 {
+				t.Errorf("settlement = %q and %q, want only the second charge", first, second)
+			}
+		})
+	})
+
 	// What FR4-AC1 needs: one break of each type, in the same file.
 	t.Run("one of each", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {

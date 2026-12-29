@@ -229,6 +229,11 @@ func TestModes(t *testing.T) {
 			if took := time.Since(sent); took != 0 {
 				t.Errorf("took %v, want every answer at once", took)
 			}
+			// Not even a body that is still on its way holds the answer up.
+			status, took, err := psp.slowly("POST", "/v1/charges", validBody, func() { time.Sleep(time.Second) })
+			if status != http.StatusServiceUnavailable || took != 0 || err != nil {
+				t.Errorf("slow body: status %d, error %v after %v; want 503 at once", status, err, took)
+			}
 
 			time.Sleep(time.Minute) // longer than every delay
 			if charges, refunds := psp.charges(""), psp.refunds(""); len(charges) != 2 || len(refunds) != 0 {
@@ -342,17 +347,15 @@ func TestOverlappingRequestsAreListedOldestFirst(t *testing.T) {
 	var callers sync.WaitGroup
 	for range 50 {
 		callers.Go(func() {
-			for range 200 {
+			for i := range 200 {
 				r.charge(o)
 				r.refund(o)
+				if i == 100 { // read the lists while the others make them grow; the race detector is watching
+					r.settlement("2000-01-01", func(line) {})
+				}
 			}
 		})
 	}
-	callers.Go(func() { // the race detector watches this one: it reads the lists while they grow
-		for range 20 {
-			r.settlement("2000-01-01", func(line) {})
-		}
-	})
 	callers.Wait()
 	charges, refunds := r.find("", "")
 	if !slices.IsSortedFunc(charges, func(a, b charge) int { return a.ChargedAt.Compare(b.ChargedAt) }) {
@@ -419,7 +422,7 @@ func TestResetOvertakesASlowRequest(t *testing.T) {
 		t.Run(slow.path, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				psp := newPSP(t)
-				status, err := psp.slowly(slow.method, slow.path, slow.body, func() { psp.set("POST", "/admin/reset", "") })
+				status, _, err := psp.slowly(slow.method, slow.path, slow.body, func() { psp.set("POST", "/admin/reset", "") })
 				if status != slow.status || err != nil {
 					t.Errorf("status %d, error %v; want %d", status, err, slow.status)
 				}
@@ -446,9 +449,7 @@ func TestNewModeOvertakesASlowRequest(t *testing.T) {
 					"/v1/refunds": toJSON(t, refundOf(paid, 2000)),
 				} {
 					psp.mode(mode.before)
-					sent := time.Now()
-					status, err := psp.slowly("POST", path, body, func() { psp.mode(mode.after) })
-					took := time.Since(sent)
+					status, took, err := psp.slowly("POST", path, body, func() { psp.mode(mode.after) })
 					if mode.before == "normal" && (status != http.StatusOK || took != 300*time.Millisecond) {
 						t.Errorf("%s: status %d, error %v after %v; want 200 after 300ms", path, status, err, took)
 					}
@@ -707,28 +708,32 @@ func (p psp) send(ctx context.Context, method, path, body string) (*http.Respons
 	return p.client.Do(req)
 }
 
-// slowly sends the headers of a request, and its body only after meanwhile has run.
-func (p psp) slowly(method, path, body string, meanwhile func()) (status int, err error) {
+// slowly sends the headers of a request, and its body only after meanwhile has run. took is the time until the
+// answer came, or the connection was gone.
+func (p psp) slowly(method, path, body string, meanwhile func()) (status int, took time.Duration, err error) {
 	p.t.Helper()
 	pipe, sender := io.Pipe()
 	req, err := http.NewRequestWithContext(p.t.Context(), method, "http://psp"+path, pipe)
 	if err != nil {
 		p.t.Fatal(err)
 	}
+	sent := time.Now()
 	var caller sync.WaitGroup
 	caller.Go(func() {
 		var resp *http.Response
-		if resp, err = p.client.Do(req); err == nil {
+		resp, err = p.client.Do(req)
+		took = time.Since(sent)
+		if err == nil {
 			status = resp.StatusCode
 			resp.Body.Close()
 		}
 	})
-	synctest.Wait() // now the stub has the headers and waits for the body
+	synctest.Wait() // now the stub has the headers, but no body
 	meanwhile()
 	_, _ = io.WriteString(sender, body)
 	sender.Close()
 	caller.Wait()
-	return status, err
+	return status, took, err
 }
 
 // do is for requests that must get a complete answer.

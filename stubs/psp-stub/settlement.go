@@ -62,10 +62,12 @@ func (r *record) settlement(date string, write func(line)) {
 	r.mu.Unlock()
 
 	export := func(l line) {
+		fault := faults[l.AttemptRef]
+		delete(faults, l.AttemptRef) // for the first line only, if the attempt has more, even on other days
 		if l.processedAt.Format(time.DateOnly) != date {
 			return
 		}
-		switch faults[l.AttemptRef] {
+		switch fault {
 		case faultOmit:
 		case faultRepeat:
 			write(l)
@@ -76,7 +78,6 @@ func (r *record) settlement(date string, write func(line)) {
 		default:
 			write(l)
 		}
-		delete(faults, l.AttemptRef) // one line only, even if the attempt was charged twice
 	}
 	for _, c := range charges {
 		export(line{c.order, "charge", c.Reference, c.ChargedAt})
